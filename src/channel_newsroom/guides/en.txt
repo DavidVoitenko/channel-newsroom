@@ -1,11 +1,25 @@
 Channel Newsroom
+================
 
-Import a local JSON, RSS, or Atom file, or add a draft in the browser. Review the text and its source before approving it. The panel runs on your computer.
+Collect drafts in a local queue, verify sources, and approve text before sending it to Telegram. The demo needs no account and cannot send messages.
 
-Quick start after installation:
+Install and try
+---------------
+Requires Python 3.11 or later. In a virtual environment, install with `python -m pip install .` from the source directory, or `python -m pip install ./FILE.whl` for a downloaded wheel.
+
   channel-newsroom demo --open
+
+Your own queue
+--------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-The first command opens a synthetic queue that cannot publish. The second opens your own queue. To publish an approved plain-text draft, set TELEGRAM_BOT_TOKEN and use the explicit send command. Test with a channel you control. If a delivery is uncertain, check Telegram before attempting any manual recovery.
+The example JSON is in the source archive and repository. You can also import a local UTF-8 RSS or Atom file. Review the draft against the source in the panel. Keep using the same `--data-dir` to see your existing queue. The private link expires when the server stops. Use `--print-link` only in a trusted terminal when you need to open the panel manually.
 
-See README.txt for installation, import examples, and the delivery commands.
+Publish a reviewed draft
+------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Use your actual draft ID and a channel you control. The bot needs permission to post there. Set `TELEGRAM_BOT_TOKEN` in your environment. Keep the token, queue backups, and private links out of shared logs. If a delivery is uncertain, check the channel before trying any manual recovery.

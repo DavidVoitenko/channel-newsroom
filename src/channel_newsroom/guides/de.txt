@@ -1,11 +1,25 @@
 Kanalredaktion
+==============
 
-Importiere eine lokale JSON-, RSS- oder Atom-Datei oder füge im Browser einen Entwurf hinzu. Prüfe den Text und seine Quelle, bevor du ihn freigibst. Das Bedienfeld läuft auf deinem Computer.
+Sammeln Sie Entwürfe in einer lokalen Warteschlange, prüfen Sie Quellen und geben Sie den Text vor dem Versand an Telegram frei. Die Demo benötigt kein Konto und kann keine Nachrichten versenden.
 
-Schnellstart nach der Installation:
+Installieren und ausprobieren
+-----------------------------
+Erfordert Python 3.11 oder neuer. Installieren Sie in einer virtuellen Umgebung aus dem Quellverzeichnis mit `python -m pip install .` oder ein heruntergeladenes Wheel mit `python -m pip install ./FILE.whl`.
+
   channel-newsroom demo --open
+
+Eigene Warteschlange
+--------------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Der erste Befehl öffnet eine Beispielsammlung, die nicht veröffentlichen kann. Der zweite öffnet deine eigene Sammlung. Um einen freigegebenen Klartextentwurf zu veröffentlichen, setze TELEGRAM_BOT_TOKEN und verwende den ausdrücklichen Sende-Befehl. Teste mit einem Kanal, den du kontrollierst. Wenn unklar ist, ob eine Nachricht zugestellt wurde, prüfe Telegram, bevor du eine manuelle Wiederherstellung versuchst.
+Die JSON-Beispiele finden Sie im Quellarchiv und Repository. Sie können auch eine lokale UTF-8-RSS- oder Atom-Datei importieren. Prüfen Sie den Entwurf im Fenster anhand der Quelle. Verwenden Sie dasselbe `--data-dir`, um Ihre Warteschlange wieder aufzurufen. Der private Link läuft beim Serverstopp ab. Verwenden Sie `--print-link` nur in einem vertrauenswürdigen Terminal, wenn Sie das Fenster manuell öffnen müssen.
 
-Installationsanleitung, Importbeispiele und Sende-Befehle findest du in README.txt.
+Geprüften Entwurf veröffentlichen
+---------------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Verwenden Sie die tatsächliche Entwurfs-ID und einen von Ihnen verwalteten Kanal. Der Bot braucht dort eine Berechtigung zum Posten. Setzen Sie `TELEGRAM_BOT_TOKEN` in Ihrer Umgebung. Halten Sie Token, Warteschlangensicherungen und private Links aus gemeinsam genutzten Protokollen heraus. Bei unklarer Zustellung prüfen Sie den Kanal, bevor Sie eine manuelle Wiederherstellung versuchen.

@@ -1,11 +1,20 @@
 CHANNEL NEWSROOM
 ================
 
+Download the wheel or source archive from the latest release.
+  https://github.com/DavidVoitenko/channel-newsroom/releases/latest
+
+Read the full guides in 15 languages.
+  https://github.com/DavidVoitenko/channel-newsroom/tree/main/src/channel_newsroom/guides
+
 A local, single-editor queue for reviewing text and publishing approved posts to Telegram.
 
 Install and open the demo
 -------------------------
 Requires Python 3.11 or later. Run inside a Python virtual environment.
+To install a downloaded wheel, use `python -m pip install ./FILE.whl`.
+Replace FILE.whl with the downloaded filename.
+The repository and source archive contain the example files.
 
   git clone https://github.com/DavidVoitenko/channel-newsroom.git
   cd channel-newsroom
@@ -47,8 +56,14 @@ Treat their output and terminal history as private.
 Publish a reviewed draft
 ------------------------
   channel-newsroom --data-dir news list
+  channel-newsroom --data-dir news approve 1
   channel-newsroom --data-dir news preview 1
   channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Use the draft ID reported by list. You can also approve it in the panel.
+Pass --data-dir before the subcommand. Pass --port after serve or demo.
+Without --data-dir, the normal queue is .newsroom/newsroom.sqlite3 and the
+demo queue is .newsroom/demo/newsroom.sqlite3, relative to the launch folder.
 
 Set TELEGRAM_BOT_TOKEN in your shell environment first. The bot needs permission
 to post in the chosen channel. Start with a channel you control for testing.

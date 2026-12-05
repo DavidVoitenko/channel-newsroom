@@ -1,11 +1,25 @@
-Kanalredaktion
+Channel Newsroom
+================
 
-Importera en lokal JSON-, RSS- eller Atom-fil, eller lägg till ett utkast i webbläsaren. Granska texten och dess källa innan du godkänner den. Panelen körs på din dator.
+Samla utkast i en lokal kö, kontrollera källor och godkänn text innan den skickas till Telegram. Demot kräver inget konto och kan inte skicka meddelanden.
 
-Snabbstart efter installationen:
+Installera och prova
+--------------------
+Kräver Python 3.11 eller senare. Installera i en virtuell miljö med `python -m pip install .` från källkatalogen, eller använd `python -m pip install ./FILE.whl` för ett hämtat wheel.
+
   channel-newsroom demo --open
+
+Din egen kö
+-----------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Det första kommandot öppnar en testkö som inte kan publicera. Det andra öppnar din egen kö. Om du vill publicera ett godkänt utkast i ren text anger du TELEGRAM_BOT_TOKEN och använder det uttryckliga sändningskommandot. Testa med en kanal som du kontrollerar. Om det är oklart om meddelandet levererades ska du kontrollera Telegram innan du försöker återställa det manuellt.
+Exempel-JSON finns i källarkivet och repot. Du kan också importera en lokal UTF-8-fil i RSS- eller Atom-format. Granska utkastet mot källan i panelen. Använd samma `--data-dir` för att se din befintliga kö. Den privata länken upphör att gälla när servern stoppas. Använd `--print-link` endast i en betrodd terminal när du behöver öppna panelen manuellt.
 
-Se README.txt för installation, importexempel och sändningskommandon.
+Publicera ett granskat utkast
+-----------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Använd det faktiska utkast-ID:t och en kanal du kontrollerar. Boten måste ha behörighet att publicera där. Ange `TELEGRAM_BOT_TOKEN` i din miljö. Håll token, säkerhetskopior av kön och privata länkar borta från delade loggar. Om leveransen är osäker kontrollerar du kanalen innan du försöker återställa manuellt.

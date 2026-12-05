@@ -1,11 +1,21 @@
-Redacción del canal
+Channel Newsroom
 
-Importa un archivo JSON, RSS o Atom local, o añade un borrador en el navegador. Revisa el texto y su fuente antes de aprobarlo. El panel se ejecuta en tu ordenador.
+Reúne borradores en una cola local, verifica las fuentes y aprueba el texto antes de enviarlo a Telegram. La demostración no necesita cuenta y no puede enviar mensajes.
 
-Inicio rápido después de la instalación:
+Instalación y prueba
+Requiere Python 3.11 o posterior. En un entorno virtual, instala con `python -m pip install .` desde el directorio de código fuente, o con `python -m pip install ./FILE.whl` si descargaste un wheel.
+
   channel-newsroom demo --open
+
+Tu propia cola
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-El primer comando abre una cola de prueba que no puede publicar. El segundo abre tu propia cola. Para publicar un borrador de texto sin formato aprobado, define TELEGRAM_BOT_TOKEN y usa el comando de envío explícito. Haz una prueba con un canal que controles. Si no sabes con certeza si se entregó, comprueba Telegram antes de intentar cualquier recuperación manual.
+El JSON de ejemplo está en el archivo de código fuente y en el repositorio. También puedes importar un archivo RSS o Atom local en UTF-8. Revisa el borrador en el panel y compáralo con la fuente. Usa el mismo `--data-dir` para acceder a la cola existente. El enlace privado caduca cuando se detiene el servidor. Usa `--print-link` solo en un terminal de confianza cuando necesites abrir el panel manualmente.
 
-Consulta README.txt para ver la instalación, ejemplos de importación y los comandos de envío.
+Publica un borrador revisado
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Usa el ID real del borrador y un canal que controles. El bot necesita permiso para publicar allí. Define `TELEGRAM_BOT_TOKEN` en tu entorno. No incluyas el token, las copias de seguridad de la cola ni los enlaces privados en registros compartidos. Si no sabes con certeza si se entregó un mensaje, comprueba el canal antes de intentar recuperarlo manualmente.

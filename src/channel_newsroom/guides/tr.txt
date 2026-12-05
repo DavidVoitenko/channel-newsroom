@@ -1,11 +1,25 @@
-Kanal Haber Odası
+Channel Newsroom
+================
 
-Yerel bir JSON, RSS veya Atom dosyasını içe aktarın ya da tarayıcıda bir taslak ekleyin. Onaylamadan önce metni ve kaynağını inceleyin. Panel bilgisayarınızda çalışır.
+Taslakları yerel bir kuyrukta toplayın, kaynakları doğrulayın ve Telegram'a göndermeden önce metni onaylayın. Demo hesap gerektirmez ve mesaj gönderemez.
 
-Kurulumdan sonra hızlı başlangıç:
+Kurulum ve deneme
+-----------------
+Python 3.11 veya üzeri gerekir. Sanal ortamda kaynak dizininden `python -m pip install .` komutuyla kurun; indirilmiş bir wheel için `python -m pip install ./FILE.whl` komutunu kullanın.
+
   channel-newsroom demo --open
+
+Kendi kuyruğunuz
+----------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-İlk komut, yayın yapılamayan örnek bir kuyruğu açar. İkinci komut kendi kuyruğunuzu açar. Onaylanmış düz metin taslağını yayımlamak için TELEGRAM_BOT_TOKEN değerini ayarlayın ve açık gönderme komutunu kullanın. Denemeyi kontrol ettiğiniz bir kanalda yapın. Teslimat durumu belirsizse elle kurtarma girişiminde bulunmadan önce Telegram'ı kontrol edin.
+Örnek JSON dosyası kaynak arşivinde ve depoda bulunur. Yerel bir UTF-8 RSS veya Atom dosyasını da içe aktarabilirsiniz. Panelde taslağı kaynakla karşılaştırarak gözden geçirin. Mevcut kuyruğunuzu görmek için aynı `--data-dir` değerini kullanın. Sunucu durduğunda özel bağlantının süresi dolar. Paneli elle açmanız gerektiğinde `--print-link` seçeneğini yalnızca güvendiğiniz bir terminalde kullanın.
 
-Kurulum, içe aktarma örnekleri ve teslimat komutları için README.txt dosyasına bakın.
+İncelenmiş bir taslağı yayımlayın
+---------------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Gerçek taslak kimliğinizi ve denetiminizdeki bir kanalı kullanın. Botun orada paylaşım yapma izni olmalıdır. Ortamınızda `TELEGRAM_BOT_TOKEN` değişkenini ayarlayın. Token'ı, kuyruk yedeklerini ve özel bağlantıları paylaşılan günlüklerden uzak tutun. Teslimatın gerçekleşip gerçekleşmediği belirsizse elle kurtarma denemeden önce kanalı kontrol edin.

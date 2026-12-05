@@ -1,11 +1,25 @@
-Redakcja kanału
+Channel Newsroom
+================
 
-Zaimportuj lokalny plik JSON, RSS lub Atom albo dodaj wersję roboczą w przeglądarce. Przed zatwierdzeniem sprawdź tekst i jego źródło. Panel działa na Twoim komputerze.
+Zbieraj szkice w lokalnej kolejce, sprawdzaj źródła i zatwierdzaj tekst przed wysłaniem do Telegrama. Demo nie wymaga konta i nie wysyła wiadomości.
 
-Szybkie uruchomienie po instalacji:
+Instalacja i pierwsze użycie
+----------------------------
+Wymagany Python 3.11 lub nowszy. W środowisku wirtualnym zainstaluj `python -m pip install .` z katalogu źródłowego albo pobrany wheel poleceniem `python -m pip install ./FILE.whl`.
+
   channel-newsroom demo --open
+
+Własna kolejka
+--------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Pierwsze polecenie otwiera przykładową kolejkę, z której nie można publikować. Drugie otwiera Twoją kolejkę. Aby opublikować zatwierdzony tekst roboczy, ustaw TELEGRAM_BOT_TOKEN i użyj jawnego polecenia wysyłania. Przetestuj działanie na kanale, którym zarządzasz. Jeśli status dostarczenia jest niepewny, sprawdź Telegram przed próbą ręcznego odzyskiwania.
+Przykładowy JSON jest w archiwum i repozytorium. Możesz też zaimportować lokalny plik RSS lub Atom w UTF-8. Porównaj szkic ze źródłem w panelu. Używaj tego samego `--data-dir`, aby zobaczyć kolejkę. Prywatny link wygasa po zatrzymaniu serwera. `--print-link` uruchamiaj tylko w zaufanym terminalu, gdy ręcznie otwierasz panel.
 
-Instrukcje instalacji, przykłady importu i polecenia dostarczania znajdziesz w README.txt.
+Opublikuj sprawdzony szkic
+--------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Podaj prawdziwe ID szkicu i kontrolowany przez siebie kanał. Bot musi mieć uprawnienia do publikacji. Ustaw `TELEGRAM_BOT_TOKEN` w środowisku. Nie umieszczaj tokenu, kopii kolejki ani prywatnych linków we współdzielonych dziennikach. Przy niepewnej dostawie sprawdź kanał przed ręczną próbą odzyskania.

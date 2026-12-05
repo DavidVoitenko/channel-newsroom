@@ -1,11 +1,25 @@
-Rédaction de la chaîne
+Rédaction de chaîne
+===================
 
-Importez un fichier JSON, RSS ou Atom local, ou ajoutez un brouillon dans le navigateur. Vérifiez le texte et sa source avant de l’approuver. Le panneau s’exécute sur votre ordinateur.
+Rassemblez les brouillons dans une file locale, vérifiez les sources et approuvez le texte avant son envoi sur Telegram. La démo ne nécessite aucun compte et ne peut pas envoyer de messages.
 
-Démarrage rapide après l’installation :
+Installer et essayer
+--------------------
+Python 3.11 ou ultérieur est requis. Dans un environnement virtuel, installez depuis le répertoire source avec `python -m pip install .`, ou installez un fichier wheel téléchargé avec `python -m pip install ./FILE.whl`.
+
   channel-newsroom demo --open
+
+Votre file d’attente
+--------------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-La première commande ouvre une file de démonstration qui ne peut pas publier. La seconde ouvre votre propre file. Pour publier un brouillon en texte brut approuvé, définissez TELEGRAM_BOT_TOKEN et utilisez la commande d’envoi explicite. Faites un essai avec une chaîne que vous contrôlez. En cas d’incertitude sur la livraison, vérifiez Telegram avant toute tentative de récupération manuelle.
+Les exemples JSON sont dans l’archive source et le dépôt. Vous pouvez aussi importer un fichier RSS ou Atom UTF-8 local. Dans le panneau, vérifiez le brouillon par rapport à la source. Gardez le même `--data-dir` pour retrouver votre file. Le lien privé expire à l’arrêt du serveur. Utilisez `--print-link` uniquement dans un terminal de confiance pour ouvrir manuellement le panneau.
 
-Consultez README.txt pour l’installation, des exemples d’importation et les commandes d’envoi.
+Publier un brouillon vérifié
+----------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Indiquez l’ID réel du brouillon et un canal que vous contrôlez. Le bot doit avoir le droit d’y publier. Définissez `TELEGRAM_BOT_TOKEN` dans votre environnement. Gardez le jeton, les sauvegardes de la file et les liens privés hors des journaux partagés. Si la livraison est incertaine, vérifiez le canal avant toute récupération manuelle.

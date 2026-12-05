@@ -1,11 +1,25 @@
 Redazione del canale
+====================
 
-Importa un file JSON, RSS o Atom locale oppure aggiungi una bozza nel browser. Controlla il testo e la relativa fonte prima di approvarlo. Il pannello viene eseguito sul tuo computer.
+Raccogli le bozze in una coda locale, verifica le fonti e approva il testo prima di inviarlo a Telegram. La demo non richiede un account e non può inviare messaggi.
 
-Avvio rapido dopo l’installazione:
+Installazione e prova
+---------------------
+Richiede Python 3.11 o versioni successive. In un ambiente virtuale, installa con `python -m pip install .` dalla directory sorgente oppure con `python -m pip install ./FILE.whl` per un wheel scaricato.
+
   channel-newsroom demo --open
+
+La tua coda
+-----------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Il primo comando apre una coda dimostrativa che non può pubblicare. Il secondo apre la tua coda. Per pubblicare una bozza approvata in testo semplice, imposta TELEGRAM_BOT_TOKEN e usa il comando esplicito di invio. Fai una prova con un canale che controlli. Se non sai con certezza se la consegna è avvenuta, controlla Telegram prima di tentare un ripristino manuale.
+Il JSON di esempio si trova nell'archivio sorgente e nel repository. Puoi anche importare un file RSS o Atom UTF-8 locale. Nel pannello, confronta la bozza con la fonte. Usa sempre lo stesso `--data-dir` per visualizzare la coda esistente. Il link privato scade quando il server si arresta. Usa `--print-link` solo in un terminale attendibile quando devi aprire manualmente il pannello.
 
-Consulta README.txt per l’installazione, gli esempi di importazione e i comandi di invio.
+Pubblica una bozza controllata
+------------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Usa l'ID effettivo della bozza e un canale che controlli. Il bot deve avere l'autorizzazione per pubblicare lì. Imposta `TELEGRAM_BOT_TOKEN` nel tuo ambiente. Non inserire il token, i backup della coda e i link privati nei log condivisi. Se non sai se l'invio è riuscito, controlla il canale prima di tentare un ripristino manuale.

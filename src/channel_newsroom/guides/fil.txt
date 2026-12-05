@@ -1,11 +1,25 @@
-Silid-Balitaan ng Channel
+Channel Newsroom
+================
 
-Mag-import ng lokal na JSON, RSS, o Atom file, o magdagdag ng draft sa browser. Suriin ang teksto at pinagmulan nito bago aprubahan. Tumatakbo ang panel sa computer mo.
+Magtipon ng mga draft sa lokal na pila, beripikahin ang mga source, at aprubahan ang teksto bago ipadala sa Telegram. Hindi nangangailangan ng account ang demo at hindi ito makapagpapadala ng mga mensahe.
 
-Mabilisang pagsisimula pagkatapos mag-install:
+Mag-install at sumubok
+----------------------
+Kailangan ang Python 3.11 o mas bago. Sa isang virtual environment, mag-install gamit ang `python -m pip install .` mula sa source directory, o gamitin ang `python -m pip install ./FILE.whl` para sa na-download na wheel.
+
   channel-newsroom demo --open
+
+Sarili mong pila
+----------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Binubuksan ng unang command ang isang demo queue na hindi maaaring mag-publish. Binubuksan naman ng ikalawa ang sarili mong queue. Para mag-publish ng naaprubahang plain-text draft, itakda ang TELEGRAM_BOT_TOKEN at gamitin ang tahasang send command. Subukan ito sa channel na kontrolado mo. Kung hindi tiyak ang status ng paghahatid, tingnan muna ang Telegram bago subukang ayusin ito nang mano-mano.
+Nasa source archive at repository ang halimbawang JSON. Maaari ka ring mag-import ng lokal na UTF-8 RSS o Atom file. Suriin sa panel ang draft laban sa source. Gamitin pa rin ang parehong `--data-dir` para makita ang dati mong pila. Mag-e-expire ang pribadong link kapag huminto ang server. Gamitin lang ang `--print-link` sa pinagkakatiwalaang terminal kapag kailangan mong buksan nang mano-mano ang panel.
 
-Tingnan ang README.txt para sa pag-install, mga halimbawa ng pag-import, at mga command sa paghahatid.
+Maglathala ng nasuring draft
+----------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Gamitin ang aktuwal na draft ID mo at isang channel na kontrolado mo. Kailangan ng bot ng pahintulot na mag-post doon. Itakda ang `TELEGRAM_BOT_TOKEN` sa environment mo. Huwag isama sa mga shared log ang token, mga backup ng pila, at mga pribadong link. Kung hindi tiyak kung naihatid ang mensahe, tingnan muna ang channel bago subukan ang anumang manu-manong pag-recover.

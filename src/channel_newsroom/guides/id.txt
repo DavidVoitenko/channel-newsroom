@@ -1,11 +1,25 @@
-Ruang Redaksi Kanal
+Channel Newsroom
+================
 
-Impor file JSON, RSS, atau Atom lokal, atau tambahkan draf di browser. Tinjau teks dan sumbernya sebelum menyetujuinya. Panel berjalan di komputer Anda.
+Kumpulkan draf dalam antrean lokal, verifikasi sumber, lalu setujui teks sebelum mengirimkannya ke Telegram. Demo tidak memerlukan akun dan tidak dapat mengirim pesan.
 
-Mulai cepat setelah instalasi:
+Instal dan coba
+---------------
+Memerlukan Python 3.11 atau yang lebih baru. Di lingkungan virtual, instal dengan `python -m pip install .` dari direktori sumber, atau gunakan `python -m pip install ./FILE.whl` untuk wheel yang diunduh.
+
   channel-newsroom demo --open
+
+Antrean Anda sendiri
+--------------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-Perintah pertama membuka antrean contoh yang tidak dapat digunakan untuk menerbitkan. Perintah kedua membuka antrean Anda sendiri. Untuk menerbitkan draf teks biasa yang telah disetujui, tetapkan TELEGRAM_BOT_TOKEN dan gunakan perintah kirim yang eksplisit. Uji pada kanal yang Anda kelola. Jika status pengiriman tidak pasti, periksa Telegram sebelum mencoba pemulihan manual.
+Contoh JSON tersedia di arsip sumber dan repositori. Anda juga dapat mengimpor file RSS atau Atom UTF-8 lokal. Tinjau draf dengan membandingkannya dengan sumber di panel. Gunakan `--data-dir` yang sama untuk melihat antrean yang sudah ada. Tautan privat kedaluwarsa saat server berhenti. Gunakan `--print-link` hanya di terminal tepercaya jika Anda perlu membuka panel secara manual.
 
-Lihat README.txt untuk petunjuk instalasi, contoh impor, dan perintah pengiriman.
+Terbitkan draf yang sudah ditinjau
+----------------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Gunakan ID draf Anda yang sebenarnya dan kanal yang Anda kendalikan. Bot memerlukan izin untuk mengirim posting ke sana. Atur `TELEGRAM_BOT_TOKEN` di lingkungan Anda. Jangan masukkan token, cadangan antrean, dan tautan privat ke log bersama. Jika status pengiriman tidak pasti, periksa kanal sebelum mencoba pemulihan manual.

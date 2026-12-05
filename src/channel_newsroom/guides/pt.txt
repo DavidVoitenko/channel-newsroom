@@ -1,11 +1,21 @@
-Redação do canal
+Channel Newsroom
 
-Importe um arquivo JSON, RSS ou Atom local, ou adicione um rascunho no navegador. Revise o texto e a fonte antes de aprová-lo. O painel é executado no seu computador.
+Reúna rascunhos em uma fila local, verifique as fontes e aprove o texto antes de enviá-lo ao Telegram. A demonstração não precisa de conta e não consegue enviar mensagens.
 
-Início rápido após a instalação:
+Instalação e teste
+Requer Python 3.11 ou posterior. Em um ambiente virtual, instale com `python -m pip install .` a partir do diretório do código-fonte ou use `python -m pip install ./FILE.whl` para um wheel baixado.
+
   channel-newsroom demo --open
+
+Sua própria fila
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-O primeiro comando abre uma fila de demonstração que não pode publicar. O segundo abre sua própria fila. Para publicar um rascunho aprovado em texto simples, defina TELEGRAM_BOT_TOKEN e use o comando explícito de envio. Faça um teste com um canal que você controla. Se houver dúvida sobre a entrega, confira o Telegram antes de tentar qualquer recuperação manual.
+O JSON de exemplo está no arquivo de código-fonte e no repositório. Você também pode importar um arquivo RSS ou Atom local em UTF-8. No painel, confira o rascunho com base na fonte. Use o mesmo `--data-dir` para acessar sua fila existente. O link privado expira quando o servidor é encerrado. Use `--print-link` somente em um terminal confiável quando precisar abrir o painel manualmente.
 
-Consulte README.txt para ver a instalação, exemplos de importação e os comandos de envio.
+Publique um rascunho revisado
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Use o ID real do rascunho e um canal que você controla. O bot precisa de permissão para publicar nesse canal. Defina `TELEGRAM_BOT_TOKEN` no ambiente. Não inclua o token, cópias de segurança da fila nem links privados em registros compartilhados. Se houver dúvida sobre a entrega, confira o canal antes de tentar qualquer recuperação manual.

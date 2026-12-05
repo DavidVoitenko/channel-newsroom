@@ -1,11 +1,25 @@
-Redactie van het kanaal
+Kanaalredactie
+==============
 
-Importeer een lokaal JSON-, RSS- of Atom-bestand, of voeg een concept toe in de browser. Controleer de tekst en de bron voordat je het goedkeurt. Het paneel wordt op je computer uitgevoerd.
+Verzamel concepten in een lokale wachtrij, controleer de bronnen en keur de tekst goed voordat je die naar Telegram verstuurt. De demo vereist geen account en kan geen berichten versturen.
 
-Snel aan de slag na installatie:
+Installeren en proberen
+-----------------------
+Vereist Python 3.11 of hoger. Installeer in een virtuele omgeving met `python -m pip install .` vanuit de bronmap, of met `python -m pip install ./FILE.whl` voor een gedownloade wheel.
+
   channel-newsroom demo --open
+
+Je eigen wachtrij
+-----------------
+  channel-newsroom --data-dir news ingest examples/drafts.json
   channel-newsroom --data-dir news serve --open
 
-De eerste opdracht opent een testwachtrij die niets kan publiceren. De tweede opent je eigen wachtrij. Stel TELEGRAM_BOT_TOKEN in en gebruik de expliciete verzendopdracht om een goedgekeurd concept in platte tekst te publiceren. Test dit met een kanaal dat je beheert. Controleer bij twijfel over de bezorging eerst Telegram voordat je handmatig herstel probeert.
+De voorbeeld-JSON staat in het bronarchief en de repository. Je kunt ook een lokaal UTF-8 RSS- of Atom-bestand importeren. Controleer het concept in het paneel aan de hand van de bron. Gebruik steeds dezelfde `--data-dir` om je bestaande wachtrij te bekijken. De privékoppeling verloopt zodra de server stopt. Gebruik `--print-link` alleen in een vertrouwde terminal wanneer je het paneel handmatig moet openen.
 
-Zie README.txt voor installatie, importvoorbeelden en verzendopdrachten.
+Een gecontroleerd concept publiceren
+-------------------------------------
+  channel-newsroom --data-dir news approve 1
+  channel-newsroom --data-dir news preview 1
+  channel-newsroom --data-dir news send 1 --chat-id @ExampleChannel
+
+Gebruik de echte concept-ID en een kanaal dat je beheert. De bot moet daar berichten mogen plaatsen. Stel `TELEGRAM_BOT_TOKEN` in je omgeving in. Houd het token, back-ups van de wachtrij en privékoppelingen buiten gedeelde logboeken. Als niet zeker is of het bericht is afgeleverd, controleer dan het kanaal voordat je handmatig herstel probeert.
