@@ -5,8 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "channel-newsroom"
 dynamic = ["version"]
-description = "Local editorial queue with review and one-at-a-time Telegram delivery"
-readme = "README.txt"
+description = "Prepare, review and publish Telegram posts from your desktop with optional OpenAI or Codex assistance"
+readme = "README.md"
+keywords = ["telegram", "newsroom", "editorial", "codex", "openai"]
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -17,6 +18,8 @@ channel-newsroom = "channel_newsroom.cli:main"
 
 [project.urls]
 Repository = "https://github.com/DavidVoitenko/channel-newsroom"
+Demo = "https://davidvoitenko.github.io/channel-newsroom/"
+Downloads = "https://github.com/DavidVoitenko/channel-newsroom/releases/latest"
 Issues = "https://github.com/DavidVoitenko/channel-newsroom/issues"
 
 [tool.setuptools.dynamic]
@@ -27,5 +30,5 @@ where = ["src"]
 namespaces = false
 
 [tool.setuptools.package-data]
-"channel_newsroom.static" = ["*.html", "*.js"]
+"channel_newsroom.static" = ["*.html", "*.js", "*.css"]
 "channel_newsroom.guides" = ["*.txt"]

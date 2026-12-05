@@ -8,6 +8,8 @@ import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from .store import Store, review_revision
+
 _TOKEN = re.compile(r"[0-9]{6,20}:[A-Za-z0-9_-]{20,100}")
 _CHAT = re.compile(r"(?:@[A-Za-z][A-Za-z0-9_]{4,31}|-[1-9][0-9]{0,18})")
 _MAX_RESPONSE_BYTES = 64_000
@@ -32,9 +34,13 @@ def validate_token(token: str) -> None:
         raise ValueError("set TELEGRAM_BOT_TOKEN to the token of your Telegram bot")
 
 
+class InvalidMessage(ValueError):
+    pass
+
+
 def validate_message(body: str) -> None:
     if not body.strip() or len(body) > 4_096:
-        raise ValueError("Telegram text must contain 1 to 4,096 characters")
+        raise InvalidMessage("Telegram text must contain 1 to 4,096 characters")
     body.encode("utf-8")
 
 
@@ -103,3 +109,28 @@ def send_message(token: str, chat: str, body: str) -> tuple[str, int | None]:
                 return _read_response(exc, exc.code, chat)
     except (URLError, OSError, ValueError, http.client.HTTPException):
         return "uncertain", None
+
+
+def begin_delivery(
+    store: Store, draft_id: int, token: str, destination: str, *,
+    revision: str | None = None,
+) -> dict:
+    if store.is_demo():
+        raise ValueError("synthetic demo drafts cannot be sent")
+    validate_token(token)
+    validate_chat_id(destination)
+    draft = store.get(draft_id)
+    validate_message(draft["body"])
+    if revision is None:
+        revision = review_revision(draft)
+    return store.claim_delivery(draft_id, destination, revision=revision)
+
+
+def complete_delivery(store: Store, draft: dict, token: str) -> dict:
+    """Send the immutable text and destination from a committed delivery claim."""
+    try:
+        status, message_id = send_message(token, draft["destination"], draft["body"])
+    except Exception:
+        # Once the transport starts, a failure cannot prove non-delivery.
+        status, message_id = "uncertain", None
+    return store.finish_delivery(draft["id"], status, message_id)

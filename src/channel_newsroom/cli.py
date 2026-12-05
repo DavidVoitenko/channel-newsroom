@@ -12,7 +12,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import __version__
-from .delivery import send_message, validate_chat_id, validate_message, validate_token
+from .delivery import begin_delivery, complete_delivery, validate_message
 from .intake import read_drafts
 from .store import Store
 
@@ -32,18 +32,6 @@ _LANGUAGES = (
     "hi",
     "fil",
     "id",
-)
-_DEMO = (
-    (
-        "A library will open on Saturdays",
-        "https://example.org/library",
-        "The fictional Maple Library will open on Saturdays starting next month.",
-    ),
-    (
-        "A trial bus route adds two stops",
-        "https://example.org/transit",
-        "The fictional town will try two extra stops for three weeks. The timetable is still a draft.",
-    ),
 )
 
 
@@ -130,24 +118,10 @@ def _serve(database: Path, port: int, open_browser: bool, print_link: bool) -> N
 
 
 def _send(store: Store, draft_id: int, destination: str) -> int:
-    if store.is_demo():
-        raise ValueError("synthetic demo drafts cannot be sent")
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    validate_token(token)
-    validate_chat_id(destination)
-    validate_message(store.get(draft_id)["body"])
-    draft = store.claim_delivery(draft_id, destination)
-    try:
-        validate_message(draft["body"])
-    except ValueError:
-        store.finish_delivery(draft_id, "rejected")
-        raise
-    try:
-        status, message_id = send_message(token, destination, draft["body"])
-    except Exception:
-        # Once the transport starts, an unexpected failure does not prove non-delivery.
-        status, message_id = "uncertain", None
-    receipt = store.finish_delivery(draft_id, status, message_id)
+    draft = begin_delivery(store, draft_id, token, destination)
+    receipt = complete_delivery(store, draft, token)
+    status = receipt["status"]
     _json({key: receipt[key] for key in ("id", "status", "destination", "message_id")})
     if status == "uncertain":
         print(
@@ -182,9 +156,7 @@ def main(argv: list[str] | None = None) -> int:
                 if legacy_demo:
                     store.mark_demo()
                 if args.command == "demo":
-                    store.mark_demo(require_empty=True)
-                    for entry in _DEMO:
-                        store.add(*entry)
+                    store.seed_demo()
             _serve(database, args.port, args.open, args.print_link)
             return 0
 

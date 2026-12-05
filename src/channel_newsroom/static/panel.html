@@ -3,43 +3,126 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Editorial review</title>
+  <title>Channel Newsroom</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel-transport.js" defer></script>
+  <script src="/labels.js" defer></script>
   <script src="/panel.js" defer></script>
 </head>
 <body>
+  <header class="app-header">
+    <div class="brand"><h1>Channel Newsroom</h1></div>
+    <div class="toolbar">
+      <label><span data-label="language">Language</span>
+        <select id="language">
+          <option value="en" lang="en">English</option>
+          <option value="ru" lang="ru">Русский</option>
+          <option value="uk" lang="uk">Українська</option>
+          <option value="es" lang="es">Español</option>
+          <option value="pt" lang="pt">Português</option>
+          <option value="de" lang="de">Deutsch</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="it" lang="it">Italiano</option>
+          <option value="pl" lang="pl">Polski</option>
+          <option value="nl" lang="nl">Nederlands</option>
+          <option value="sv" lang="sv">Svenska</option>
+          <option value="tr" lang="tr">Türkçe</option>
+          <option value="hi" lang="hi">हिन्दी</option>
+          <option value="fil" lang="fil">Filipino</option>
+          <option value="id" lang="id">Bahasa Indonesia</option>
+        </select>
+      </label>
+      <button id="exit" data-label="exit" hidden></button>
+    </div>
+  </header>
   <main>
-    <h1 data-label="title">Editorial review</h1>
-    <label>
-      <span data-label="language">Language</span>
-      <select id="language">
-        <option value="en" lang="en">English</option>
-        <option value="ru" lang="ru">Русский</option>
-        <option value="uk" lang="uk">Українська</option>
-        <option value="es" lang="es">Español</option>
-        <option value="pt" lang="pt">Português</option>
-        <option value="de" lang="de">Deutsch</option>
-        <option value="fr" lang="fr">Français</option>
-        <option value="it" lang="it">Italiano</option>
-        <option value="pl" lang="pl">Polski</option>
-        <option value="nl" lang="nl">Nederlands</option>
-        <option value="sv" lang="sv">Svenska</option>
-        <option value="tr" lang="tr">Türkçe</option>
-        <option value="hi" lang="hi">हिन्दी</option>
-        <option value="fil" lang="fil">Filipino</option>
-        <option value="id" lang="id">Bahasa Indonesia</option>
-      </select>
-    </label>
-    <h2 data-label="addTitle">New draft</h2>
-    <form id="new-draft">
-      <p><label><span data-label="draftTitle">Title</span><br><input name="title" required></label></p>
-      <p><label><span data-label="source">Source URL</span><br><input type="url" name="source_url"></label></p>
-      <p><label><span data-label="body">Draft text</span><br><textarea name="body" rows="8" cols="44" required></textarea></label></p>
-      <button data-label="add" type="submit" disabled>Add draft</button>
-    </form>
+    <section id="preview-notice" hidden>
+      <h2 data-label="previewTitle"></h2>
+      <p data-label="previewDescription"></p>
+      <p data-label="previewLifetime"></p>
+      <a id="preview-download" data-label="previewDownload"></a>
+    </section>
+    <section class="workspace-header" hidden>
+      <div class="queue-switch" role="group">
+        <button data-queue="work" data-label="work"></button>
+        <button data-queue="demo" data-label="demo"></button>
+      </div>
+      <p id="intro"></p>
+    </section>
+    <details id="connections" hidden>
+      <summary data-label="settings"></summary>
+      <form id="settings" autocomplete="off">
+        <p class="hint" data-label="sessionHelp"></p>
+        <div class="settings-grid">
+          <fieldset>
+            <legend data-label="provider"></legend>
+            <select id="provider">
+              <option value="manual" data-label="manual"></option>
+              <option value="openai">OpenAI API</option>
+              <option value="codex">Codex CLI</option>
+            </select>
+            <div id="openai-fields" hidden>
+              <p class="hint" data-label="openaiHelp"></p>
+              <label><span data-label="model"></span><input id="model" spellcheck="false"></label>
+            </div>
+            <div id="key-fields" hidden>
+              <label><span data-label="openaiKey"></span><input id="openai-key" type="password" autocomplete="new-password"></label>
+              <label class="check" hidden><input id="clear-openai" type="checkbox"><span data-label="clearSecret"></span></label>
+            </div>
+            <div id="codex-fields" hidden>
+              <p class="hint" data-label="codexHelp"></p>
+              <p id="missing-codex" class="hint" data-label="codex_unavailable" hidden></p>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Telegram</legend>
+            <p class="hint" data-label="telegramHelp"></p>
+            <label><span data-label="telegramToken"></span><input id="telegram-token" type="password" autocomplete="new-password"></label>
+            <label class="check" hidden><input id="clear-telegram" type="checkbox"><span data-label="clearSecret"></span></label>
+            <label><span data-label="destination"></span><input id="chat-id" spellcheck="false"></label>
+          </fieldset>
+        </div>
+        <button class="primary" type="submit" data-label="apply"></button>
+      </form>
+    </details>
     <p id="status" role="status"></p>
-    <h2 data-label="draftsTitle">Drafts</h2>
-    <div id="drafts"></div>
+    <div class="workspace" hidden>
+      <section class="composer">
+        <h2 data-label="addTitle"></h2>
+        <form id="new-draft" autocomplete="off">
+          <label><span data-label="draftTitle"></span><input name="title" required></label>
+          <label><span data-label="optionalSource"></span><input type="url" name="source_url"></label>
+          <button type="button" id="setup-assistant" data-label="setupAssistant" hidden></button>
+          <div id="assistant" hidden>
+            <label><span data-label="notes"></span><textarea name="notes" rows="4"></textarea></label>
+            <button type="button" class="secondary" id="generate" data-label="generate"></button>
+          </div>
+          <label><span data-label="body"></span><textarea name="body" rows="6" required></textarea></label>
+          <button class="primary" type="submit" data-label="add"></button>
+        </form>
+      </section>
+      <section class="queue">
+        <div class="queue-header">
+          <h2 data-label="draftsTitle"></h2>
+          <button id="refresh" data-label="refresh"></button>
+        </div>
+        <div id="drafts"></div>
+      </section>
+    </div>
   </main>
+  <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-help">
+    <form id="confirm-form">
+      <h2 id="confirmation-title"></h2>
+      <p id="confirmation-help" class="hint"></p>
+      <p id="confirmation-destination" class="receipt"></p>
+      <pre id="confirmation-text" class="message-body"></pre>
+      <label hidden><span data-label="messageId"></span><input id="message-id" inputmode="numeric" pattern="[1-9][0-9]{0,18}" autocomplete="off"></label>
+      <div class="actions">
+        <button id="cancel" type="button" data-label="cancel" autofocus></button>
+        <button id="confirm" class="primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
   <noscript>Enable JavaScript · Включите JavaScript · Увімкніть JavaScript</noscript>
 </body>
 </html>

@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 _DRAFT_COLUMNS = (
-    "id, title, source_url, body, status, created_at, destination, message_id"
+    "id, title, source_url, body, status, created_at, destination, message_id, version"
 )
 _TITLE_LIMIT = 300
 _BODY_LIMIT = 20_000
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     destination TEXT,
     message_id INTEGER,
+    version INTEGER NOT NULL DEFAULT 0,
     source_key TEXT NOT NULL,
     content_key TEXT NOT NULL,
     UNIQUE (source_key, content_key)
@@ -35,6 +36,18 @@ CREATE TABLE IF NOT EXISTS metadata (
 );
 """
 _IS_DEMO = "EXISTS (SELECT 1 FROM metadata WHERE key = 'demo')"
+_SAMPLES = (
+    (
+        "A library will open on Saturdays",
+        "https://example.org/library",
+        "The fictional Maple Library will open on Saturdays starting next month.",
+    ),
+    (
+        "A trial bus route adds two stops",
+        "https://example.org/transit",
+        "The fictional town will try two extra stops for three weeks. The timetable is still a draft.",
+    ),
+)
 
 
 def _required_text(value: str, field: str, limit: int | None = None) -> str:
@@ -88,7 +101,9 @@ def _content_key(title: str, body: str) -> str:
 
 
 def review_revision(draft: dict) -> str:
-    values = (draft["status"], draft["body"])
+    # The version changes even when an editor approves identical text again.
+    values = (draft["id"], draft["created_at"], draft["version"], draft["status"],
+              draft["body"], draft["destination"])
     return hashlib.sha256(json.dumps(values).encode("ascii")).hexdigest()
 
 
@@ -117,9 +132,23 @@ class Store:
         self._db.row_factory = sqlite3.Row
         try:
             self._db.executescript(_SCHEMA)
+            self._ensure_version()
         except sqlite3.Error:
             self._db.close()
             raise
+
+    def _ensure_version(self):
+        def has_version():
+            columns = self._db.execute("PRAGMA table_info(drafts)")
+            return any(row["name"] == "version" for row in columns)
+
+        if not has_version():
+            with self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                if not has_version():
+                    self._db.execute(
+                        "ALTER TABLE drafts ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
+                    )
 
     def __enter__(self) -> "Store":
         return self
@@ -144,6 +173,11 @@ class Store:
     def is_demo(self) -> bool:
         return bool(self._db.execute(f"SELECT {_IS_DEMO}").fetchone()[0])
 
+    def seed_demo(self) -> None:
+        self.mark_demo(require_empty=True)
+        for entry in _SAMPLES:
+            self.add(*entry)
+
     def add(self, title: str, source_url: str, body: str) -> dict:
         """Return the original entry on duplicate intake, including after a review edit.
 
@@ -151,6 +185,10 @@ class Store:
         Text comparison folds whitespace and normalizes Unicode while preserving case.
         Source comparison folds the scheme and host, default port, and empty path.
         """
+        return self.add_with_result(title, source_url, body)[0]
+
+    def add_with_result(self, title: str, source_url: str, body: str) -> tuple[dict, bool]:
+        """Return the stored draft and whether this operation created it."""
         title = _required_text(title, "title", _TITLE_LIMIT)
         body = _required_text(body, "body", _BODY_LIMIT)
         if not isinstance(source_url, str):
@@ -163,7 +201,7 @@ class Store:
         source_key = _source_key(source_url)
         content_key = _content_key(title, body)
         with self._db:
-            self._db.execute(
+            insert = self._db.execute(
                 """
                 INSERT INTO drafts (title, source_url, body, source_key, content_key)
                 VALUES (?, ?, ?, ?, ?)
@@ -175,7 +213,7 @@ class Store:
                 f"SELECT {_DRAFT_COLUMNS} FROM drafts WHERE source_key = ? AND content_key = ?",
                 (source_key, content_key),
             ).fetchone()
-        return dict(row)
+        return dict(row), insert.rowcount == 1
 
     def get(self, draft_id: int) -> dict:
         _validate_id(draft_id, "Draft ID")
@@ -203,18 +241,21 @@ class Store:
         if action == "approve":
             updates = "status = 'approved', body = COALESCE(?, body)"
             allowed = "'draft', 'returned'"
+        elif action == "save" and body is not None:
+            updates = "body = ?"
+            allowed = "'draft', 'returned'"
         elif action == "return":
             updates = (
                 "status = 'returned', body = COALESCE(?, body), destination = NULL"
             )
             allowed = "'draft', 'returned', 'approved', 'rejected'"
         else:
-            raise ValueError("Review action must be approve or return")
+            raise ValueError("Review action must be approve, return or save with text")
         return self._transition(
             draft_id, action, updates, (body,), allowed, revision=revision
         )
 
-    def claim_delivery(self, draft_id: int, destination: str) -> dict:
+    def claim_delivery(self, draft_id: int, destination: str, *, revision: str | None = None) -> dict:
         destination = _required_text(destination, "destination")
         return self._transition(
             draft_id,
@@ -223,6 +264,7 @@ class Store:
             (destination,),
             "'approved'",
             block_demo=True,
+            revision=revision,
         )
 
     def finish_delivery(
@@ -242,7 +284,7 @@ class Store:
             "'sending'",
         )
 
-    def resolve_delivery(self, draft_id: int, message_id: int) -> dict:
+    def resolve_delivery(self, draft_id: int, message_id: int, *, revision: str | None = None) -> dict:
         """Record an operator-confirmed message ID for an incomplete delivery."""
         _validate_id(message_id, "Message ID")
         return self._transition(
@@ -251,6 +293,7 @@ class Store:
             "status = 'sent', message_id = ?",
             (message_id,),
             "'sending', 'uncertain'",
+            revision=revision,
         )
 
     def _transition(
@@ -272,7 +315,8 @@ class Store:
                 if review_revision(self.get(draft_id)) != revision:
                     raise ReviewConflict("Draft has changed. Reload before reviewing.")
             result = self._db.execute(
-                f"UPDATE drafts SET {updates} WHERE id = ? AND status IN ({allowed}) {demo_guard}",
+                f"UPDATE drafts SET {updates}, version = version + 1 "
+                f"WHERE id = ? AND status IN ({allowed}) {demo_guard}",
                 (*values, draft_id),
             )
             if result.rowcount != 1 and block_demo and self.is_demo():

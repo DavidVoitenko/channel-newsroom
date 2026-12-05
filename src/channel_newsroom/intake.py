@@ -8,6 +8,8 @@ from pathlib import Path
 from urllib.parse import urljoin
 from xml.etree import ElementTree as ET
 
+from .store import Store
+
 _MAX_SIZE = 1_000_000
 _MAX_ITEMS = 100
 _ATOM = "{http://www.w3.org/2005/Atom}"
@@ -127,10 +129,34 @@ def read_drafts(path: Path) -> list[tuple[str, str, str]]:
         raw = source.read(_MAX_SIZE + 1)
     if len(raw) > _MAX_SIZE:
         raise ValueError("input file must be at most 1 MB")
-    text = raw.decode("utf-8-sig")
+    return _parse(raw.decode("utf-8"))
+
+
+def _parse(text: str) -> list[tuple[str, str, str]]:
+    text = text.removeprefix("\ufeff")
     if text.lstrip().startswith("<"):
         try:
             return _feed(text)
         except ET.ParseError as exc:
             raise ValueError("invalid XML feed") from exc
     return _validated_json(text)
+
+
+def import_snapshot(store: Store, text: str) -> dict[str, int]:
+    """Import a UTF-8 snapshot with the same limits and rules as CLI intake."""
+    if len(text.encode("utf-8")) > _MAX_SIZE:
+        raise ValueError("input file must be at most 1 MB")
+    try:
+        entries = _parse(text)
+    except (RecursionError, AssertionError) as error:
+        raise ValueError("invalid snapshot") from error
+
+    counts = dict(added=0, duplicates=0, skipped=0)
+    for entry in entries:
+        try:
+            _, added = store.add_with_result(*entry)
+        except ValueError:
+            counts["skipped"] += 1
+        else:
+            counts["added" if added else "duplicates"] += 1
+    return counts

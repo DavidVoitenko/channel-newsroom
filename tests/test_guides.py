@@ -31,7 +31,7 @@ class GuideTests(unittest.TestCase):
         )
         script = (
             files("channel_newsroom.static")
-            .joinpath("panel.js")
+            .joinpath("labels.js")
             .read_text(encoding="utf-8")
         )
         for language in LANGUAGES:
