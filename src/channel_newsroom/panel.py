@@ -37,11 +37,16 @@ def _panel_draft(draft):
     return draft
 
 
-def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
+class PanelServer(ThreadingHTTPServer):
+    def __init__(self, port, handler):
+        self.access_token = secrets.token_urlsafe(32)
+        super().__init__(("127.0.0.1", port), handler)
+
+
+def make_server(database: Path, port: int = 0) -> PanelServer:
     """Create the local panel server. The caller owns its lifecycle."""
     database = Path(database)
-    token = secrets.token_urlsafe(32)
-    token_bytes = token.encode("ascii")
+    csrf_token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 5
@@ -74,14 +79,18 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
                 raise RequestError(HTTPStatus.FORBIDDEN, "forbidden")
             return expected
 
-        def _check_mutation(self, host):
-            if self.headers.get_all("Origin") != [f"http://{host}"]:
-                raise RequestError(HTTPStatus.FORBIDDEN, "forbidden")
-            tokens = self.headers.get_all("X-CSRF-Token") or []
+        def _check_token(self, name, expected):
+            tokens = self.headers.get_all(name) or []
             if len(tokens) != 1 or not hmac.compare_digest(
-                tokens[0].encode("latin-1"), token_bytes
+                tokens[0].encode("latin-1"), expected.encode("ascii")
             ):
                 raise RequestError(HTTPStatus.FORBIDDEN, "forbidden")
+
+        def _check_mutation(self, host):
+            self._check_token("X-Panel-Token", self.server.access_token)
+            if self.headers.get_all("Origin") != [f"http://{host}"]:
+                raise RequestError(HTTPStatus.FORBIDDEN, "forbidden")
+            self._check_token("X-CSRF-Token", csrf_token)
 
         def _read_json(self):
             if self.headers.get_all("Transfer-Encoding"):
@@ -115,9 +124,10 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
                     data = files(__package__).joinpath("static", filename).read_bytes()
                     self._send(HTTPStatus.OK, data, content_type)
                 elif path == "/api/drafts":
+                    self._check_token("X-Panel-Token", self.server.access_token)
                     with Store(database) as store:
                         drafts = [_panel_draft(d) for d in store.list_drafts()]
-                    self._json(HTTPStatus.OK, {"drafts": drafts, "token": token})
+                    self._json(HTTPStatus.OK, {"drafts": drafts, "token": csrf_token})
                 else:
                     raise RequestError(HTTPStatus.NOT_FOUND, "not_found")
             except RequestError as error:
@@ -185,7 +195,7 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
             except sqlite3.Error:
                 self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "storage_error"})
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return PanelServer(port, Handler)
 
 
 def _field(data, name):

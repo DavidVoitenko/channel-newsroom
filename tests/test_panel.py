@@ -1,12 +1,15 @@
 import http.client
+import io
 import json
 import sqlite3
 import tempfile
 import threading
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
+from channel_newsroom.cli import main
 from channel_newsroom.panel import MAX_BODY_BYTES, make_server
 from channel_newsroom.store import Store
 
@@ -45,14 +48,39 @@ class PanelTests(unittest.TestCase):
     def headers(self, token):
         return {
             "Origin": self.origin,
+            "X-Panel-Token": self.server.access_token,
             "X-CSRF-Token": token,
             "Content-Type": "application/json",
         }
 
     def queue(self):
-        code, _, data = self.request("GET", "/api/drafts")
+        code, _, data = self.request(
+            "GET", "/api/drafts", headers={"X-Panel-Token": self.server.access_token}
+        )
         self.assertEqual(code, 200)
         return json.loads(data)
+
+    def test_only_the_current_panel_key_can_read_the_queue(self):
+        with Store(self.database) as store:
+            store.add("Bulletin", "", "Private draft")
+        key = self.server.access_token
+        allowed = self.queue()
+        self.assertEqual(allowed["drafts"][0]["body"], "Private draft")
+        self.assertNotIn(key, json.dumps(allowed))
+        with make_server(self.database) as other:
+            other_key = other.access_token
+        for supplied in (None, allowed["token"], other_key):
+            headers = {} if supplied is None else {"X-Panel-Token": supplied}
+            code, _, data = self.request("GET", "/api/drafts", headers=headers)
+            self.assertEqual(code, 403)
+            self.assertEqual(json.loads(data), {"error": "forbidden"})
+        code, _, _ = self.request("GET", f"/api/drafts?access={key}")
+        self.assertEqual(code, 403)
+        for path in ("/", "/panel.js"):
+            _, headers, data = self.request("GET", path)
+            for secret in (key, allowed["token"], "Private draft"):
+                self.assertNotIn(secret, str(headers))
+                self.assertNotIn(secret.encode(), data)
 
     def test_create_edit_approve_and_return_through_http(self):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
@@ -145,7 +173,9 @@ class PanelTests(unittest.TestCase):
 
     def test_host_origin_and_token_are_required(self):
         code, _, body = self.request(
-            "GET", "/api/drafts", headers={"Host": "example.com"}
+            "GET",
+            "/api/drafts",
+            headers={"Host": "example.com", "X-Panel-Token": self.server.access_token},
         )
         self.assertEqual(code, 403)
         self.assertNotIn(b'"token"', body)
@@ -157,6 +187,8 @@ class PanelTests(unittest.TestCase):
             ("Origin", None),
             ("X-CSRF-Token", "invalid"),
             ("X-CSRF-Token", None),
+            ("X-Panel-Token", token),
+            ("X-Panel-Token", None),
         ):
             with self.subTest(key=key, value=value):
                 headers = self.headers(token)
@@ -189,3 +221,54 @@ class PanelTests(unittest.TestCase):
         headers["Content-Type"] = "text/plain"
         self.assertEqual(self.request("POST", "/api/drafts", "{}", headers)[0], 415)
         self.assertEqual(self.queue()["drafts"], [])
+
+
+class PanelStartupTests(unittest.TestCase):
+    def launch(self, command, *flags, browser=None):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch(
+                "channel_newsroom.panel.PanelServer.serve_forever", autospec=True
+            ) as run,
+            patch(
+                "channel_newsroom.cli.webbrowser.open", side_effect=browser
+            ) as open_url,
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            code = main(["--data-dir", directory, command, "--port", "0", *flags])
+            launch_url = open_url.call_args.args[0] if open_url.called else None
+            server = run.call_args.args[0] if run.called else None
+        return code, server, launch_url, out.getvalue().strip(), err.getvalue()
+
+    def test_only_explicit_print_link_exposes_key_to_terminal(self):
+        for command in ("serve", "demo"):
+            for flags in ((), ("--open",), ("--print-link",)):
+                with self.subTest(command=command, flags=flags):
+                    code, server, opened, out, err = self.launch(command, *flags)
+                    self.assertEqual(code, 0)
+                    base = f"http://127.0.0.1:{server.server_port}/"
+                    link = f"{base}#access={server.access_token}"
+                    self.assertEqual(opened, link if "--open" in flags else None)
+                    self.assertEqual(out, link if "--print-link" in flags else base)
+                    self.assertNotIn(server.access_token, err)
+
+    def test_browser_error_gives_private_fallback(self):
+        def launch_error(link):
+            raise OSError(f"Cannot open {link}")
+
+        for failure in (lambda link: False, launch_error):
+            code, server, opened, out, err = self.launch(
+                "serve", "--open", browser=failure
+            )
+            self.assertEqual(code, 1)
+            self.assertIsNone(server)
+            self.assertNotIn(opened.split("access=")[1], out + err)
+            self.assertIn("--print-link", err)
+            code, server, opened, out, err = self.launch(
+                "serve", "--open", "--print-link", browser=failure
+            )
+            self.assertEqual(code, 0)
+            self.assertEqual(opened, out)
+            self.assertNotIn(server.access_token, err)

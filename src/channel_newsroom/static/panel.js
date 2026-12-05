@@ -1,7 +1,26 @@
 'use strict';
 
+function readAccessToken() {
+  const key = 'channel-newsroom-access';
+  const access = new URLSearchParams(location.hash.slice(1)).get('access');
+  if (access !== null) history.replaceState(null, '', location.pathname + location.search);
+  try {
+    if (access !== null) sessionStorage.setItem(key, access);
+    return sessionStorage.getItem(key);
+  } catch {
+    // Storage may be disabled. Keep access for the current page only.
+    return access;
+  }
+}
+
+const accessToken = readAccessToken();
+window.addEventListener('hashchange', () => {
+  if (new URLSearchParams(location.hash.slice(1)).has('access')) location.reload();
+});
+
 const labels = {
   en: {
+    forbidden: 'Open this panel using its private link.',
     title: 'Editorial review',
     language: 'Language',
     addTitle: 'New draft',
@@ -29,6 +48,7 @@ const labels = {
     error: 'Could not complete the request. Reload the page and try again.',
   },
   ru: {
+    forbidden: 'Откройте панель по приватной ссылке.',
     title: 'Редакционная проверка',
     language: 'Язык',
     addTitle: 'Новый черновик',
@@ -56,6 +76,7 @@ const labels = {
     error: 'Не удалось выполнить запрос. Обновите страницу и попробуйте снова.',
   },
   uk: {
+    forbidden: 'Відкрийте панель за приватним посиланням.',
     title: 'Редакторська перевірка',
     language: 'Мова',
     addTitle: 'Нова чернетка',
@@ -83,6 +104,7 @@ const labels = {
     error: 'Не вдалося виконати запит. Оновіть сторінку та спробуйте ще раз.',
   },
   "es": {
+    "forbidden": "Abre el panel con su enlace privado.",
     "title": "Revisión editorial",
     "language": "Idioma",
     "addTitle": "Nuevo borrador",
@@ -110,6 +132,7 @@ const labels = {
     "error": "No se pudo completar la solicitud. Vuelve a cargar la página e inténtalo de nuevo."
   },
   "pt": {
+    "forbidden": "Abra o painel com o seu link privado.",
     "title": "Revisão editorial",
     "language": "Idioma",
     "addTitle": "Novo rascunho",
@@ -137,6 +160,7 @@ const labels = {
     "error": "Não foi possível concluir a solicitação. Recarregue a página e tente novamente."
   },
   "de": {
+    "forbidden": "Öffne das Panel über den privaten Link.",
     "title": "Redaktionelle Prüfung",
     "language": "Sprache",
     "addTitle": "Neuer Entwurf",
@@ -164,6 +188,7 @@ const labels = {
     "error": "Die Anfrage konnte nicht abgeschlossen werden. Lade die Seite neu und versuche es erneut."
   },
   "fr": {
+    "forbidden": "Ouvrez le panneau via son lien privé.",
     "title": "Révision éditoriale",
     "language": "Langue",
     "addTitle": "Nouveau brouillon",
@@ -191,6 +216,7 @@ const labels = {
     "error": "Impossible de terminer la requête. Rechargez la page et réessayez."
   },
   "it": {
+    "forbidden": "Apri il pannello tramite il suo link privato.",
     "title": "Revisione editoriale",
     "language": "Lingua",
     "addTitle": "Nuova bozza",
@@ -218,6 +244,7 @@ const labels = {
     "error": "Impossibile completare la richiesta. Ricarica la pagina e riprova."
   },
   "pl": {
+    "forbidden": "Otwórz panel za pomocą prywatnego linku.",
     "title": "Recenzja redakcyjna",
     "language": "Język",
     "addTitle": "Nowa wersja robocza",
@@ -245,6 +272,7 @@ const labels = {
     "error": "Nie udało się wykonać żądania. Wczytaj stronę ponownie i spróbuj jeszcze raz."
   },
   "nl": {
+    "forbidden": "Open het paneel via de privélink.",
     "title": "Redactionele beoordeling",
     "language": "Taal",
     "addTitle": "Nieuw concept",
@@ -272,6 +300,7 @@ const labels = {
     "error": "Het verzoek kon niet worden voltooid. Laad de pagina opnieuw en probeer het opnieuw."
   },
   "sv": {
+    "forbidden": "Öppna panelen via den privata länken.",
     "title": "Redaktionell granskning",
     "language": "Språk",
     "addTitle": "Nytt utkast",
@@ -299,6 +328,7 @@ const labels = {
     "error": "Begäran kunde inte slutföras. Läs in sidan igen och försök igen."
   },
   "tr": {
+    "forbidden": "Paneli özel bağlantısıyla açın.",
     "title": "Editoryal inceleme",
     "language": "Dil",
     "addTitle": "Yeni taslak",
@@ -326,6 +356,7 @@ const labels = {
     "error": "İstek tamamlanamadı. Sayfayı yenileyip yeniden deneyin."
   },
   "hi": {
+    "forbidden": "पैनल को उसके निजी लिंक से खोलें।",
     "title": "संपादकीय समीक्षा",
     "language": "भाषा",
     "addTitle": "नया ड्राफ़्ट",
@@ -353,6 +384,7 @@ const labels = {
     "error": "अनुरोध पूरा नहीं हो सका। पृष्ठ फिर से लोड करें और दोबारा कोशिश करें।"
   },
   "fil": {
+    "forbidden": "Buksan ang panel gamit ang pribadong link nito.",
     "title": "Pagsusuring editoryal",
     "language": "Wika",
     "addTitle": "Bagong draft",
@@ -380,6 +412,7 @@ const labels = {
     "error": "Hindi nakumpleto ang kahilingan. I-reload ang pahina at subukan muli."
   },
   "id": {
+    "forbidden": "Buka panel melalui tautan pribadinya.",
     "title": "Tinjauan editorial",
     "language": "Bahasa",
     "addTitle": "Draf baru",
@@ -428,7 +461,7 @@ const busy = new Set();
 const queue = new Map();
 const pendingText = new Map();
 let loaded = false;
-let token;
+let csrfToken;
 let message = '';
 
 function add(parent, tag, value) {
@@ -450,11 +483,15 @@ function showMessage(key) {
 }
 
 async function request(path, data) {
-  const options = data === undefined ? undefined : {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': token},
-    body: JSON.stringify(data),
-  };
+  if (!accessToken) throw new Error('forbidden');
+  const headers = {'X-Panel-Token': accessToken};
+  const options = {headers, mode: 'same-origin', redirect: 'error'};
+  if (data !== undefined) {
+    options.method = 'POST';
+    options.body = JSON.stringify(data);
+    headers['Content-Type'] = 'application/json';
+    headers['X-CSRF-Token'] = csrfToken;
+  }
   const response = await fetch(path, options);
   const result = await response.json();
   if (!response.ok) throw new Error(result.error);
@@ -565,7 +602,7 @@ document.body.style.overflowWrap = 'anywhere';
 fitTextarea(newDraft.elements.body);
 translate();
 request('/api/drafts').then(result => {
-  token = result.token;
+  csrfToken = result.token;
   for (const draft of result.drafts) queue.set(draft.id, draft);
   loaded = true;
   addButton.disabled = false;

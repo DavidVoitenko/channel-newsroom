@@ -26,6 +26,24 @@ source and identical normalized text returns the existing draft. Material change
 create a new draft for review. Review the source and edit the body in the panel.
 The title is an editor label. Only the reviewed body is sent to Telegram.
 
+Private panel access
+--------------------
+Use --open with serve or demo to open a private link in your default browser.
+The terminal normally displays the local address alone. To open the panel
+manually on this computer, print its private link in a trusted terminal.
+
+  channel-newsroom --data-dir news serve --print-link
+
+Anyone with the link and access to the local port can read and edit the queue
+while the server runs. The panel removes the key from the address bar on load
+and uses the tab's session storage for reloads. Each restart issues a fresh
+link. Keep private links out of shared logs and screenshots. Use a trusted
+computer and browser, as the browser receives the full link when it launches.
+
+SQLite stores draft text in plaintext. Protect the data directory and backups.
+The list, approve, return, preview and resolve commands print draft text.
+Treat their output and terminal history as private.
+
 Publish a reviewed draft
 ------------------------
   channel-newsroom --data-dir news list
@@ -49,3 +67,6 @@ Run channel-newsroom guide ru for a localized quick start.
 Available guides: en, ru, uk, es, pt, de, fr, it, pl, nl, sv, tr, hi, fil, id.
 
 MIT license. Published by Davyd Voitenko.
+
+The GitHub Actions python-source artifact is the distribution tarball. Its
+filesystem ownership and timestamps are normalized before upload.

@@ -68,6 +68,9 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--open", action="store_true", help="open in your default browser"
         )
+        command.add_argument(
+            "--print-link", action="store_true", help="print the private panel link"
+        )
     ingest = commands.add_parser(
         "ingest", help="add drafts from a local JSON, RSS or Atom file"
     )
@@ -100,14 +103,26 @@ def _json(value: object) -> None:
     print(json.dumps(value, ensure_ascii=True, indent=2))
 
 
-def _serve(database: Path, port: int, open_browser: bool) -> None:
+def _serve(database: Path, port: int, open_browser: bool, print_link: bool) -> None:
     from .panel import make_server
 
     with make_server(database, port=port) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(url, flush=True)
+        link = f"{url}#access={server.access_token}"
+        print(link if print_link else url, flush=True)
         if open_browser:
-            webbrowser.open(url)
+            try:
+                opened = webbrowser.open(link)
+            except Exception:
+                # Browser launch errors may include the private link.
+                opened = False
+            if not opened and not print_link:
+                raise ValueError("browser launch failed. Rerun with --print-link")
+        elif not print_link:
+            print(
+                "For panel access, restart with --open or --print-link.",
+                file=sys.stderr,
+            )
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -170,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
                     store.mark_demo(require_empty=True)
                     for entry in _DEMO:
                         store.add(*entry)
-            _serve(database, args.port, args.open)
+            _serve(database, args.port, args.open, args.print_link)
             return 0
 
         with Store(database) as store:
