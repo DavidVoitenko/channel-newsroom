@@ -92,6 +92,32 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual(drafts[0]["title"], "Café bulletin")
         self.assertEqual(drafts[0]["body"], "First line.\nNext line.")
 
+    def test_rss_without_title_uses_a_bounded_label_and_keeps_the_body(self):
+        first = "a" * 301
+        feed = f"""<rss version="2.0"><channel><item>
+          <description><![CDATA[<p>{first}</p>Next line]]></description>
+        </item></channel></rss>"""
+        self._accepted_ids(feed)
+        draft = self._invoke("list")[1][0]
+        self.assertEqual(draft["title"], first[:300])
+        self.assertEqual(draft["body"], first + "\nNext line")
+
+    def test_atom_inherits_xml_base_and_reads_html_media_type(self):
+        feed = """<feed xmlns="http://www.w3.org/2005/Atom"
+                   xml:base="https://example.invalid/archive/">
+          <entry xml:base="2026/">
+            <title>Update</title>
+            <link xml:base="stories/" href="one"/>
+            <content type="text/html; charset=utf-8">&lt;p&gt;Café&lt;/p&gt;</content>
+          </entry>
+        </feed>"""
+        self._accepted_ids(feed)
+        draft = self._invoke("list")[1][0]
+        self.assertEqual(
+            draft["source_url"], "https://example.invalid/archive/2026/stories/one"
+        )
+        self.assertEqual(draft["body"], "Café")
+
     def test_malformed_input_is_rejected_without_partial_ingest(self):
         cases = {
             "bad JSON": '[{"title":"Local bulletin",',

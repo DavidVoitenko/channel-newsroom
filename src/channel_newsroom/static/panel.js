@@ -501,7 +501,9 @@ function renderDrafts() {
         showMessage('submitting');
         renderDrafts();
         try {
-          const result = await request('/api/drafts/' + draft.id + '/review', {action, body});
+          const result = await request('/api/drafts/' + draft.id + '/review', {
+            action, body, revision: draft.revision,
+          });
           queue.set(draft.id, result.draft);
           pendingText.delete(draft.id);
           showMessage('saved');
@@ -536,13 +538,16 @@ language.onchange = () => {
 newDraft.onsubmit = async event => {
   event.preventDefault();
   if (!loaded || addButton.disabled) return;
-  addButton.disabled = true;
+  const fields = Object.fromEntries(new FormData(newDraft));
+  for (const field of newDraft.elements) field.disabled = true;
   showMessage('submitting');
   try {
-    const result = await request('/api/drafts', Object.fromEntries(new FormData(newDraft)));
+    const result = await request('/api/drafts', fields);
+    const id = result.draft.id;
+    const record = pendingText.has(id) || busy.has(id) ? queue.get(id) : result.draft;
     const previous = [...queue];
     queue.clear();
-    queue.set(result.draft.id, result.draft);
+    queue.set(id, record);
     for (const [id, draft] of previous) {
       if (id !== result.draft.id) queue.set(id, draft);
     }
@@ -552,7 +557,7 @@ newDraft.onsubmit = async event => {
   } catch (error) {
     showMessage(error.message);
   } finally {
-    addButton.disabled = false;
+    for (const field of newDraft.elements) field.disabled = false;
   }
 };
 

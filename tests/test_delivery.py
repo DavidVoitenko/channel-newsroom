@@ -30,6 +30,26 @@ def _http_error(status, body):
     )
 
 
+def _receipt(message_id):
+    return _response(
+        json.dumps(
+            {
+                "ok": True,
+                "result": {
+                    "message_id": message_id,
+                    "date": 1700000000,
+                    "chat": {
+                        "id": -1001234567890,
+                        "type": "channel",
+                        "title": "Example",
+                    },
+                    "text": _BODY,
+                },
+            }
+        ).encode()
+    )
+
+
 class DeliveryTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -131,7 +151,7 @@ class DeliveryTest(unittest.TestCase):
         )
 
         self.open.side_effect = None
-        self.open.return_value = _response(b'{"ok":true,"result":{"message_id":42}}')
+        self.open.return_value = _receipt(42)
         receipt = {
             "id": int(draft),
             "status": "sent",
@@ -187,7 +207,7 @@ class DeliveryTest(unittest.TestCase):
 
         self._approve(draft)
         self.open.side_effect = None
-        self.open.return_value = _response(b'{"ok":true,"result":{"message_id":43}}')
+        self.open.return_value = _receipt(43)
         self.assertEqual(self._send(draft)[1]["message_id"], 43)
         self.assertEqual(self.open.call_count, 2)
 
@@ -197,10 +217,9 @@ class DeliveryTest(unittest.TestCase):
             "malformed JSON": _response(b'{"ok":'),
             "mismatched error": _http_error(403, b'{"ok":false,"error_code":401}'),
             "HTTP 5xx": _http_error(502, b'{"ok":false,"error_code":502}'),
-            "invalid receipt": _response(b'{"ok":true,"result":{"message_id":true}}'),
-            "receipt outside SQLite range": _response(
-                b'{"ok":true,"result":{"message_id":9223372036854775808}}'
-            ),
+            "invalid receipt": _receipt(True),
+            "receipt outside SQLite range": _receipt(2**63),
+            "missing destination": _response(b'{"ok":true,"result":{"message_id":12}}'),
             "transport ValueError": ValueError(
                 f"failure after posting via bot{_TOKEN}"
             ),
@@ -261,6 +280,29 @@ class DeliveryTest(unittest.TestCase):
         self.assertEqual((code, result), (1, None))
         self.assertIn("synthetic demo drafts cannot be sent", stderr)
         self.build_opener.assert_not_called()
+
+    def test_demo_collision_preserves_working_drafts_and_delivery(self):
+        root = self.queue
+        self.queue = root / "demo"
+        draft = self._ingest()
+        self._approve(draft)
+        with patch("channel_newsroom.cli._serve") as serve:
+            code, _, stderr = self._invoke("demo", queue=root)
+            self.assertEqual(code, 1)
+            self.assertIn("working queue", stderr)
+            serve.assert_not_called()
+        self.assertEqual(len(self._invoke("list")[1]), 1)
+        self.open.side_effect = None
+        self.open.return_value = _receipt(55)
+        self.assertEqual(self._send(draft)[1]["message_id"], 55)
+
+    def test_plain_text_limit_counts_unicode_characters(self):
+        for length, code in ((4096, 0), (4097, 1)):
+            draft = self._ingest(body="🌱" * length)
+            self._approve(draft)
+            self.assertEqual(self._invoke("preview", draft)[0], code)
+        self.assertEqual(self._send(draft)[0], 1)
+        self.open.assert_not_called()
 
 
 if __name__ == "__main__":

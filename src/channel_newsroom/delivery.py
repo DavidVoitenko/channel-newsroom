@@ -22,6 +22,8 @@ class _NoRedirect(HTTPRedirectHandler):
 def validate_chat_id(chat: str) -> str:
     if not _CHAT.fullmatch(chat):
         raise ValueError("use a Telegram @channel name or a negative numeric chat ID")
+    if chat.startswith("-") and int(chat) <= -(2**52):
+        raise ValueError("numeric chat ID exceeds Telegram's range")
     return chat
 
 
@@ -31,13 +33,28 @@ def validate_token(token: str) -> None:
 
 
 def validate_message(body: str) -> None:
-    if not body.strip() or len(body.encode("utf-16-le")) // 2 > 4_096:
-        raise ValueError("Telegram text must contain 1 to 4,096 UTF-16 code units")
+    if not body.strip() or len(body) > 4_096:
+        raise ValueError("Telegram text must contain 1 to 4,096 characters")
+    body.encode("utf-8")
 
 
-def _read_response(response: object, http_status: int) -> tuple[str, int | None]:
+def _valid_destination(chat: object, requested: str) -> bool:
+    if not isinstance(chat, dict):
+        return False
+    chat_id = chat.get("id")
+    if type(chat_id) is not int or not -(2**52) < chat_id < 0:
+        return False
+    # A channel may have several usernames, the receipt gives its primary one.
+    return requested.startswith("@") or str(chat_id) == requested
+
+
+def _read_response(
+    response: object, http_status: int, chat: str
+) -> tuple[str, int | None]:
     raw = response.read(_MAX_RESPONSE_BYTES + 1)
-    if len(raw) > _MAX_RESPONSE_BYTES:
+    # HTTPResponse.read(n) can return short data at EOF without raising.
+    remaining = getattr(response, "length", None)
+    if len(raw) > _MAX_RESPONSE_BYTES or remaining:
         return "uncertain", None
     try:
         payload = json.loads(raw)
@@ -46,12 +63,17 @@ def _read_response(response: object, http_status: int) -> tuple[str, int | None]
     if not isinstance(payload, dict):
         return "uncertain", None
     if http_status in _REJECTION_CODES and payload.get("ok") is False:
-        if payload.get("error_code") == http_status:
+        code = payload.get("error_code")
+        if type(code) is int and code == http_status:
             return "rejected", None
     result = payload.get("result")
     if http_status == 200 and payload.get("ok") is True and isinstance(result, dict):
         message_id = result.get("message_id")
-        if type(message_id) is int and 0 < message_id < 2**63:
+        if (
+            type(message_id) is int
+            and 0 < message_id < 2**63
+            and _valid_destination(result.get("chat"), chat)
+        ):
             return "sent", message_id
     return "uncertain", None
 
@@ -75,9 +97,9 @@ def send_message(token: str, chat: str, body: str) -> tuple[str, int | None]:
     try:
         try:
             with opener.open(req, timeout=15) as response:
-                return _read_response(response, response.status)
+                return _read_response(response, response.status, chat)
         except HTTPError as exc:
             with exc:
-                return _read_response(exc, exc.code)
+                return _read_response(exc, exc.code, chat)
     except (URLError, OSError, ValueError, http.client.HTTPException):
         return "uncertain", None

@@ -1,8 +1,10 @@
 import http.client
 import json
+import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from channel_newsroom.panel import MAX_BODY_BYTES, make_server
@@ -97,6 +99,49 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(headers.get_content_type(), "text/javascript")
         self.assertNotIn(b"innerHTML", body)
         self.assertEqual(self.request("GET", "/static/../panel.py")[0], 404)
+
+    def test_stale_review_is_rejected_even_when_only_the_body_changed(self):
+        with Store(self.database) as store:
+            draft_id = store.add("Bulletin", "", "First  line")["id"]
+            store.review(draft_id, "return")
+        queue = self.queue()
+        revision = queue["drafts"][0]["revision"]
+        path = f"/api/drafts/{draft_id}/review"
+        token = queue["token"]
+        code, updated = self.post(
+            path,
+            token,
+            {"action": "return", "body": "First line", "revision": revision},
+        )
+        self.assertEqual(code, 200)
+        code, _ = self.post(
+            path,
+            token,
+            {"action": "approve", "body": "First  line", "revision": revision},
+        )
+        self.assertEqual(code, 409)
+        self.assertEqual(self.queue()["drafts"], [updated["draft"]])
+        code, approved = self.post(
+            path, token, {"action": "approve", "revision": updated["draft"]["revision"]}
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(approved["draft"]["body"], "First line")
+
+    def test_large_database_ids_remain_exact_in_browser(self):
+        with Store(self.database) as store:
+            first = store.add("One", "", "First")["id"]
+            second = store.add("Two", "", "Second")["id"]
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.execute("UPDATE drafts SET id=id+?", (2**53 - first,))
+        queue = self.queue()
+        second_id = str(2**53 + second - first)
+        self.assertEqual([d["id"] for d in queue["drafts"]], [second_id, str(2**53)])
+        path = f"/api/drafts/{second_id}/review"
+        code, data = self.post(path, queue["token"], {"action": "approve"})
+        self.assertEqual(code, 200)
+        self.assertEqual(data["draft"]["id"], second_id)
+        self.assertEqual(data["draft"]["title"], "Two")
+        self.assertEqual(self.queue()["drafts"][1]["status"], "draft")
 
     def test_host_origin_and_token_are_required(self):
         code, _, body = self.request(

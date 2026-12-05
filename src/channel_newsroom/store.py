@@ -87,6 +87,15 @@ def _content_key(title: str, body: str) -> str:
     return hashlib.sha256(json.dumps(values).encode("ascii")).hexdigest()
 
 
+def review_revision(draft: dict) -> str:
+    values = (draft["status"], draft["body"])
+    return hashlib.sha256(json.dumps(values).encode("ascii")).hexdigest()
+
+
+class ReviewConflict(ValueError):
+    """The editor has an older copy of this draft."""
+
+
 class Store:
     """Store drafts in a local database; use one connection per worker."""
 
@@ -118,9 +127,18 @@ class Store:
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self._db.close()
 
-    def mark_demo(self) -> None:
+    def mark_demo(self, *, require_empty: bool = False) -> None:
         """Permanently mark a synthetic queue as ineligible for delivery."""
         with self._db:
+            if require_empty:
+                self._db.execute("BEGIN IMMEDIATE")
+                if (
+                    not self.is_demo()
+                    and self._db.execute("SELECT 1 FROM drafts LIMIT 1").fetchone()
+                ):
+                    raise ValueError(
+                        "demo path contains a working queue, choose another --data-dir"
+                    )
             self._db.execute("INSERT OR IGNORE INTO metadata (key) VALUES ('demo')")
 
     def is_demo(self) -> bool:
@@ -172,7 +190,14 @@ class Store:
         rows = self._db.execute(f"SELECT {_DRAFT_COLUMNS} FROM drafts ORDER BY id DESC")
         return [dict(row) for row in rows]
 
-    def review(self, draft_id: int, action: str, body: str | None = None) -> dict:
+    def review(
+        self,
+        draft_id: int,
+        action: str,
+        body: str | None = None,
+        *,
+        revision: str | None = None,
+    ) -> dict:
         if body is not None:
             body = _required_text(body, "body", _BODY_LIMIT)
         if action == "approve":
@@ -185,7 +210,9 @@ class Store:
             allowed = "'draft', 'returned', 'approved', 'rejected'"
         else:
             raise ValueError("Review action must be approve or return")
-        return self._transition(draft_id, action, updates, (body,), allowed)
+        return self._transition(
+            draft_id, action, updates, (body,), allowed, revision=revision
+        )
 
     def claim_delivery(self, draft_id: int, destination: str) -> dict:
         destination = _required_text(destination, "destination")
@@ -235,10 +262,15 @@ class Store:
         allowed: str,
         *,
         block_demo: bool = False,
+        revision: str | None = None,
     ) -> dict:
         _validate_id(draft_id, "Draft ID")
         demo_guard = f"AND NOT {_IS_DEMO}" if block_demo else ""
         with self._db:
+            if revision is not None:
+                self._db.execute("BEGIN IMMEDIATE")
+                if review_revision(self.get(draft_id)) != revision:
+                    raise ReviewConflict("Draft has changed. Reload before reviewing.")
             result = self._db.execute(
                 f"UPDATE drafts SET {updates} WHERE id = ? AND status IN ({allowed}) {demo_guard}",
                 (*values, draft_id),

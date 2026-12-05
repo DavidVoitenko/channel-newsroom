@@ -159,19 +159,22 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("create a local queue and approve a draft first")
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         database = directory / "newsroom.sqlite3"
+        legacy_demo = (directory / ".synthetic-demo").is_file()
         if args.command in {"serve", "demo"}:
             if not 0 <= args.port <= 65535:
                 raise ValueError("port must be 0 to 65535")
             with Store(database) as store:
-                if args.command == "demo":
+                if legacy_demo:
                     store.mark_demo()
+                if args.command == "demo":
+                    store.mark_demo(require_empty=True)
                     for entry in _DEMO:
                         store.add(*entry)
             _serve(database, args.port, args.open)
             return 0
 
         with Store(database) as store:
-            if (directory / ".synthetic-demo").is_file():
+            if legacy_demo:
                 store.mark_demo()
             if args.command == "list":
                 _json(store.list_drafts())

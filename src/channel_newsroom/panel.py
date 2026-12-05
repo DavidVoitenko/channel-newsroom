@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 
-from .store import Store
+from .store import ReviewConflict, Store, review_revision
 
 MAX_BODY_BYTES = 64 * 1024
 STATIC_FILES = {
@@ -26,6 +26,15 @@ class RequestError(Exception):
     def __init__(self, status: HTTPStatus, code: str):
         self.status = status
         self.code = code
+
+
+def _panel_draft(draft):
+    draft["revision"] = review_revision(draft)
+    for field in ("id", "message_id"):
+        value = draft[field]
+        if value is not None and value >= 2**53:
+            draft[field] = str(value)
+    return draft
 
 
 def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
@@ -107,7 +116,7 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
                     self._send(HTTPStatus.OK, data, content_type)
                 elif path == "/api/drafts":
                     with Store(database) as store:
-                        drafts = store.list_drafts()
+                        drafts = [_panel_draft(d) for d in store.list_drafts()]
                     self._json(HTTPStatus.OK, {"drafts": drafts, "token": token})
                 else:
                     raise RequestError(HTTPStatus.NOT_FOUND, "not_found")
@@ -138,7 +147,7 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
                         )
                         status = HTTPStatus.CREATED
                     else:
-                        if set(data) - {"action", "body"}:
+                        if set(data) - {"action", "body", "revision"}:
                             raise RequestError(
                                 HTTPStatus.BAD_REQUEST, "invalid_request"
                             )
@@ -161,11 +170,16 @@ def make_server(database: Path, port: int = 0) -> ThreadingHTTPServer:
                             raise RequestError(
                                 HTTPStatus.NOT_FOUND, "not_found"
                             ) from error
-                        draft = store.review(draft_id, action, body)
+                        revision = (
+                            _field(data, "revision") if "revision" in data else None
+                        )
+                        draft = store.review(draft_id, action, body, revision=revision)
                         status = HTTPStatus.OK
-                self._json(status, {"draft": draft})
+                self._json(status, {"draft": _panel_draft(draft)})
             except RequestError as error:
                 self._json(error.status, {"error": error.code})
+            except ReviewConflict:
+                self._json(HTTPStatus.CONFLICT, {"error": "invalid_draft"})
             except ValueError:
                 self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_draft"})
             except sqlite3.Error:

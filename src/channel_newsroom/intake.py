@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urljoin
 from xml.etree import ElementTree as ET
 
 _MAX_SIZE = 1_000_000
 _MAX_ITEMS = 100
 _ATOM = "{http://www.w3.org/2005/Atom}"
+_XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
 
 
 class _PlainText(HTMLParser):
@@ -27,6 +29,8 @@ class _PlainText(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag in {"script", "style"} and self.hidden:
             self.hidden -= 1
+        elif not self.hidden and tag in {"p", "li", "div"}:
+            self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         if not self.hidden:
@@ -60,14 +64,33 @@ def _validated_json(text: str) -> list[tuple[str, str, str]]:
 def _atom_text(element: ET.Element | None) -> str:
     if element is None:
         return ""
-    kind = element.get("type", "text")
-    if kind == "xhtml":
+    kind = element.get("type", "text").partition(";")[0].strip().lower()
+    if kind in {"xhtml", "application/xhtml+xml"}:
         for child in element.iter():
             child.tag = child.tag.rsplit("}", 1)[-1]
         element.tag = "div"
         return _plain(ET.tostring(element, encoding="unicode", method="html"))
     initial = element.text or ""
-    return _plain(initial) if kind == "html" else initial.strip()
+    if kind in {"html", "text/html"}:
+        return _plain(initial)
+    if kind == "text" or kind.startswith("text/"):
+        return initial.strip()
+    return ""
+
+
+def _atom_url(root: ET.Element, entry: ET.Element) -> str:
+    for link in entry.findall(_ATOM + "link"):
+        if link.get("rel", "alternate") == "alternate":
+            href = link.get("href", "").strip()
+            base = ""
+            try:
+                for node in (root, entry, link):
+                    base = urljoin(base, node.get(_XML_BASE, ""))
+                return urljoin(base, href)
+            except ValueError:
+                # Keep per-item URL validation in the store.
+                return href
+    return ""
 
 
 def _feed(text: str) -> list[tuple[str, str, str]]:
@@ -76,25 +99,17 @@ def _feed(text: str) -> list[tuple[str, str, str]]:
         raise ValueError("XML feeds must not contain a DTD or entity declarations")
     root = ET.fromstring(text)
     if root.tag == "rss" and root.get("version") == "2.0":
-        result = [
-            (
-                _plain(item.findtext("title", "")),
-                item.findtext("link", "").strip(),
-                _plain(item.findtext("description", "")),
-            )
-            for item in root.findall("./channel/item")[: _MAX_ITEMS + 1]
-        ]
+        result = []
+        for item in root.findall("./channel/item")[: _MAX_ITEMS + 1]:
+            title = _plain(item.findtext("title", ""))
+            body = _plain(item.findtext("description", ""))
+            if body and not title:
+                title = body.partition("\n")[0][:300]
+            result.append((title, item.findtext("link", "").strip(), body))
     elif root.tag == _ATOM + "feed":
         result = []
         for entry in root.findall(_ATOM + "entry")[: _MAX_ITEMS + 1]:
-            url = next(
-                (
-                    link.get("href", "")
-                    for link in entry.findall(_ATOM + "link")
-                    if link.get("rel", "alternate") == "alternate"
-                ),
-                "",
-            )
+            url = _atom_url(root, entry)
             title = _atom_text(entry.find(_ATOM + "title"))
             body = _atom_text(entry.find(_ATOM + "summary")) or _atom_text(
                 entry.find(_ATOM + "content")
