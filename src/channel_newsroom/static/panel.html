@@ -40,7 +40,7 @@
       <h2 data-label="previewTitle"></h2>
       <p data-label="previewDescription"></p>
       <p data-label="previewLifetime"></p>
-      <a id="preview-download" data-label="previewDownload"></a>
+      <a id="preview-download" class="download" data-label="previewDownload"></a>
     </section>
     <section class="workspace-header" hidden>
       <div class="queue-switch" role="group">
@@ -100,6 +100,17 @@
           <label><span data-label="body"></span><textarea name="body" rows="6" required></textarea></label>
           <button class="primary" type="submit" data-label="add"></button>
         </form>
+        <details id="import" hidden>
+          <summary data-label="importFile"></summary>
+          <form id="import-form">
+            <label>
+              <span class="hint" data-label="importHelp"></span>
+              <input id="import-file" type="file" accept=".json,.rss,.xml,.atom,application/json,application/xml,application/rss+xml,application/atom+xml,text/xml" required>
+            </label>
+            <button type="submit" data-label="importAction"></button>
+          </form>
+          <p id="import-result" role="status"></p>
+        </details>
       </section>
       <section class="queue">
         <div class="queue-header">

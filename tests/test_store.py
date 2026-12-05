@@ -5,10 +5,11 @@ import stat
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from threading import Barrier
 
-from channel_newsroom.store import Store
+from channel_newsroom.store import ReviewConflict, Store, review_revision
 
 
 class StoreTest(unittest.TestCase):
@@ -16,6 +17,70 @@ class StoreTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "drafts.sqlite"
+
+    def test_old_approved_queue_migrates_under_concurrent_open(self):
+        with closing(sqlite3.connect(self.path)) as database:
+            database.executescript("""
+                CREATE TABLE IF NOT EXISTS drafts (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    source_url TEXT NOT NULL,
+                    body TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'draft' CHECK (
+                        status IN ('draft', 'returned', 'approved', 'sending', 'sent', 'uncertain', 'rejected')
+                    ),
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    destination TEXT,
+                    message_id INTEGER,
+                    source_key TEXT NOT NULL,
+                    content_key TEXT NOT NULL,
+                    UNIQUE (source_key, content_key)
+                );
+                CREATE TABLE IF NOT EXISTS metadata (
+                    key TEXT PRIMARY KEY
+                );
+                INSERT INTO drafts (id, title, source_url, body, status, destination,
+                                    message_id, source_key, content_key)
+                VALUES (1, 'Old', '', 'Reviewed', 'approved', NULL, NULL, '', 'one'),
+                       (2, 'Old', '', 'Incomplete', 'sending', '@example', NULL, '', 'two'),
+                       (3, 'Old', '', 'Unconfirmed', 'uncertain', '@example', NULL, '', 'three'),
+                       (4, 'Old', '', 'Delivered', 'sent', '@example', 123, '', 'four');
+            """)
+        demo = self.path.with_name("demo.sqlite")
+        shutil.copyfile(self.path, demo)
+        with closing(sqlite3.connect(demo)) as database, database:
+            database.execute("INSERT INTO metadata VALUES ('demo')")
+        with Store(demo) as store, self.assertRaisesRegex(ValueError, "Demo databases"):
+            store.claim_delivery(1, "@example")
+        start = Barrier(2, timeout=5)
+
+        def open_old(_):
+            start.wait()
+            with Store(self.path) as store:
+                return store.get(1)
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            original, other = workers.map(open_old, range(2))
+        self.assertEqual(original, other)
+        self.assertEqual(original["body"], "Reviewed")
+        self.assertEqual(original["status"], "approved")
+        with Store(self.path) as store:
+            for draft_id, status in ((2, "sending"), (3, "uncertain"), (4, "sent")):
+                draft = store.get(draft_id)
+                self.assertEqual(draft["status"], status)
+                self.assertEqual(draft["destination"], "@example")
+                with self.assertRaises(ValueError):
+                    store.claim_delivery(draft_id, "@example")
+            self.assertEqual(store.get(4)["message_id"], 123)
+            store.review(1, "return")
+            renewed = store.review(1, "approve")
+            with self.assertRaises(ReviewConflict):
+                store.claim_delivery(1, "@example", revision=review_revision(original))
+            claimed = store.claim_delivery(
+                1, "@example", revision=review_revision(renewed)
+            )
+            self.assertEqual(claimed["body"], "Reviewed")
+            self.assertEqual(claimed["status"], "sending")
 
     def test_deduplicates_an_original_even_when_review_changes_body(self):
         with Store(self.path) as store:

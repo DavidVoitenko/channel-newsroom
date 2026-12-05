@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sqlite3
+import ssl
 import subprocess
 import sys
 from pathlib import Path
@@ -143,6 +144,17 @@ def _write_link(path: Path, link: str) -> None:
         output.write(link + "\n")
 
 
+def _configure_tls() -> None:
+    # The frozen Python's default CA file can point into its build host.
+    if getattr(sys, "frozen", False):
+        import certifi
+
+        bundle = certifi.where()
+        if not ssl.create_default_context(cafile=bundle).cert_store_stats()["x509_ca"]:
+            raise OSError("The bundled certificate file is empty.")
+        os.environ.setdefault("SSL_CERT_FILE", bundle)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="channel-newsroom-desktop")
     parser.add_argument("--data-dir", type=Path, default=data_directory())
@@ -153,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
+        _configure_tls()
         args.data_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         database = args.data_dir / "newsroom.sqlite3"
         with make_server(database, port=0, allow_exit=True) as server:

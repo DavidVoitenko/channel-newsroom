@@ -20,7 +20,10 @@ class PanelTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.database = Path(temporary.name) / "drafts.sqlite3"
-        self.server = make_server(self.database)
+        self.start_server()
+
+    def start_server(self, **options):
+        self.server = make_server(self.database, **options)
         self.port = self.server.server_port
         self.origin = f"http://127.0.0.1:{self.port}"
         worker = threading.Thread(
@@ -56,7 +59,9 @@ class PanelTests(unittest.TestCase):
 
     def queue(self, suffix=""):
         code, _, data = self.request(
-            "GET", "/api/drafts" + suffix, headers={"X-Panel-Token": self.server.access_token}
+            "GET",
+            "/api/drafts" + suffix,
+            headers={"X-Panel-Token": self.server.access_token},
         )
         self.assertEqual(code, 200)
         return json.loads(data)
@@ -69,26 +74,38 @@ class PanelTests(unittest.TestCase):
         state = self.queue()
         token = state["token"]
         code, result = self.post(
-            "/api/settings", token, {"revision": state["settings"]["revision"], **options}
+            "/api/settings",
+            token,
+            {"revision": state["settings"]["revision"], **options},
         )
         self.assertEqual(code, 200)
         return token, result["settings"]
 
     def prepare(self):
-        token, settings = self.configure(chat_id=self.channel, telegram_token=self.telegram_token)
+        token, settings = self.configure(
+            chat_id=self.channel, telegram_token=self.telegram_token
+        )
         initial = {"title": "Dispatch", "body": "First notes", "source_url": ""}
         code, added = self.post("/api/drafts", token, initial)
         self.assertEqual(code, 201)
         self.assertFalse(added["duplicate"])
         self.assertTrue(self.post("/api/drafts", token, initial)[1]["duplicate"])
         path = f"/api/drafts/{added['draft']['id']}"
-        code, saved = self.post(path+"/review", token, {
-            "action": "save", "revision": added["draft"]["revision"], "body": "Edited 🌱"
-        })
+        code, saved = self.post(
+            path + "/review",
+            token,
+            {
+                "action": "save",
+                "revision": added["draft"]["revision"],
+                "body": "Edited 🌱",
+            },
+        )
         self.assertEqual(saved["draft"]["status"], "draft")
-        code, approved = self.post(path+"/review", token, {
-            "action": "approve", "revision": saved["draft"]["revision"]
-        })
+        code, approved = self.post(
+            path + "/review",
+            token,
+            {"action": "approve", "revision": saved["draft"]["revision"]},
+        )
         self.assertEqual(code, 200)
         params = {
             "revision": approved["draft"]["revision"],
@@ -101,8 +118,11 @@ class PanelTests(unittest.TestCase):
     @patch("channel_newsroom.providers.generate", return_value="A proposed post")
     def test_settings_are_private_and_generation_is_explicit(self, generate):
         token, settings = self.configure(
-            chat_id=self.channel, telegram_token=self.telegram_token,
-            openai_key=self.openai_key, provider="openai", model="test-model"
+            chat_id=self.channel,
+            telegram_token=self.telegram_token,
+            openai_key=self.openai_key,
+            provider="openai",
+            model="test-model",
         )
         self.assertTrue(settings["has_telegram_token"])
         self.assertTrue(settings["has_openai_key"])
@@ -112,20 +132,34 @@ class PanelTests(unittest.TestCase):
             self.assertNotIn(secret, json.dumps(self.queue()))
             self.assertNotIn(secret.encode(), self.database.read_bytes())
         generate.assert_not_called()
-        data = {"body": "Notes", "language": "en", "settings_revision": settings["revision"]}
+        data = {
+            "body": "Notes",
+            "language": "en",
+            "settings_revision": settings["revision"],
+        }
         self.assertEqual(self.post("/api/generate", token, data)[0], 409)
         generate.assert_not_called()
         data["settings_revision"] = unchanged["revision"]
-        self.assertEqual(self.post("/api/generate", token, data), (200, {"body": "A proposed post"}))
+        self.assertEqual(
+            self.post("/api/generate", token, data), (200, {"body": "A proposed post"})
+        )
         generate.assert_called_once_with(
-            provider="openai", api_key=self.openai_key, model="test-model", body="Notes", language="en"
+            provider="openai",
+            api_key=self.openai_key,
+            model="test-model",
+            body="Notes",
+            language="en",
         )
         self.assertEqual(self.queue()["drafts"], [])
         _, settings = self.configure(provider="codex")
         data["settings_revision"] = settings["revision"]
         generate.side_effect = RuntimeError(self.openai_key)
-        self.assertEqual(self.post("/api/generate", token, data), (502, {"error":"provider_failed"}))
-        generate.assert_called_with(provider="codex", api_key="", model="", body="Notes", language="en")
+        self.assertEqual(
+            self.post("/api/generate", token, data), (502, {"error": "provider_failed"})
+        )
+        generate.assert_called_with(
+            provider="codex", api_key="", model="", body="Notes", language="en"
+        )
         _, settings = self.configure(telegram_token="", openai_key="")
         self.assertFalse(settings["has_telegram_token"])
         self.assertFalse(settings["has_openai_key"])
@@ -133,40 +167,55 @@ class PanelTests(unittest.TestCase):
     @patch("channel_newsroom.delivery.send_message", return_value=("sent", 145))
     def test_send_confirmation_covers_body_and_destination(self, send):
         path, token, params = self.prepare()
-        for overrides in ({"confirmed": 1}, {"confirmed": False}, {"chat_id": "@channel2"}, {"revision": ""}):
-            self.assertGreaterEqual(self.post(path+"/send", token, {**params, **overrides})[0], 400)
+        for overrides in (
+            {"confirmed": 1},
+            {"confirmed": False},
+            {"chat_id": "@channel2"},
+            {"revision": ""},
+        ):
+            self.assertGreaterEqual(
+                self.post(path + "/send", token, {**params, **overrides})[0], 400
+            )
         _, settings = self.configure(chat_id="@channel2")
-        self.assertEqual(self.post(path+"/send", token, params)[0], 409)
+        self.assertEqual(self.post(path + "/send", token, params)[0], 409)
         params.update(chat_id="@channel2", settings_revision=settings["revision"])
-        self.post(path+"/review", token, {"action":"return"})
-        _, renewed = self.post(path+"/review", token, {"action":"approve"})
-        self.assertEqual(self.post(path+"/send", token, params)[0], 409)
+        self.post(path + "/review", token, {"action": "return"})
+        _, renewed = self.post(path + "/review", token, {"action": "approve"})
+        self.assertEqual(self.post(path + "/send", token, params)[0], 409)
         send.assert_not_called()
         params["revision"] = renewed["draft"]["revision"]
-        code, receipt = self.post(path+"/send", token, params)
+        code, receipt = self.post(path + "/send", token, params)
         self.assertEqual(code, 200)
         self.assertEqual(receipt["draft"]["status"], "sent")
         self.assertEqual(receipt["draft"]["message_id"], 145)
-        self.assertEqual(self.post(path+"/send", token, params)[0], 409)
+        self.assertEqual(self.post(path + "/send", token, params)[0], 409)
         send.assert_called_once_with(self.telegram_token, "@channel2", "Edited 🌱")
 
     @patch("channel_newsroom.delivery.send_message")
     def test_concurrent_send_and_manual_resolution(self, send):
         path, token, params = self.prepare()
         started, release = threading.Event(), threading.Event()
+
         def transport(*args):
             started.set()
             release.wait(2)
             raise OSError(self.telegram_token)
+
         send.side_effect = transport
         with ThreadPoolExecutor(max_workers=1) as pool:
-            pending = pool.submit(self.post, path+"/send", token, params)
+            pending = pool.submit(self.post, path + "/send", token, params)
             try:
                 self.assertTrue(started.wait(2))
-                self.assertEqual(self.post(path+"/send", token, params)[0], 409)
+                self.assertEqual(self.post(path + "/send", token, params)[0], 409)
                 draft = self.queue()["drafts"][0]
-                resolution = {"confirmed": True, "revision": draft["revision"], "message_id": str(2**53+1)}
-                self.assertEqual(self.post(path+"/resolve", token, resolution)[0], 409)
+                resolution = {
+                    "confirmed": True,
+                    "revision": draft["revision"],
+                    "message_id": str(2**53 + 1),
+                }
+                self.assertEqual(
+                    self.post(path + "/resolve", token, resolution)[0], 409
+                )
             finally:
                 release.set()
             code, result = pending.result()
@@ -174,8 +223,8 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(result["draft"]["status"], "uncertain")
         self.assertNotIn(self.telegram_token, json.dumps(result))
         params["revision"] = resolution["revision"] = result["draft"]["revision"]
-        self.assertEqual(self.post(path+"/send", token, params)[0], 400)
-        _, saved = self.post(path+"/resolve", token, resolution)
+        self.assertEqual(self.post(path + "/send", token, params)[0], 400)
+        _, saved = self.post(path + "/resolve", token, resolution)
         self.assertEqual(saved["draft"]["message_id"], resolution["message_id"])
         self.assertEqual(saved["draft"]["status"], "sent")
         send.assert_called_once()
@@ -190,21 +239,61 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(len(demo["drafts"]), 2)
         self.assertFalse(demo["settings"]["has_telegram_token"])
         self.assertEqual(demo["settings"]["chat_id"], "")
-        self.assertEqual(self.post(path+"/review"+suffix, token, {"action":"approve"})[0], 200)
-        for action in (path+"/send", path+"/resolve", "/api/generate", "/api/settings", "/api/import"):
-            self.assertEqual(self.post(action+suffix, token, params), (403, {"error":"demo_only"}))
+        self.assertEqual(
+            self.post(path + "/review" + suffix, token, {"action": "approve"})[0], 200
+        )
+        for action in (
+            path + "/send",
+            path + "/resolve",
+            "/api/generate",
+            "/api/settings",
+            "/api/import",
+        ):
+            self.assertEqual(
+                self.post(action + suffix, token, params), (403, {"error": "demo_only"})
+            )
         for suffix in ("?queue=demo&queue=work", "?queue=", "?queue=typo"):
-            self.assertEqual(self.post(path+"/send"+suffix, token, params)[0], 400)
+            self.assertEqual(self.post(path + "/send" + suffix, token, params)[0], 400)
         self.assertEqual(len(self.queue()["drafts"]), 1)
         self.assertEqual(self.queue()["drafts"][0]["revision"], params["revision"])
         send.assert_not_called()
         generate.assert_not_called()
 
+    def test_language_follows_the_workspace_across_launches(self):
+        token, _ = self.configure(
+            telegram_token=self.telegram_token, openai_key=self.openai_key
+        )
+        self.assertIsNone(self.queue()["language"])
+        values = {"language": "uk"}
+        self.assertEqual(
+            self.post("/api/language?queue=demo", token, values), (200, values)
+        )
+        self.assertEqual(
+            self.post("/api/language", token, {"language": "unknown"})[0], 400
+        )
+        original_port = self.port
+        self.start_server(allow_exit=True)
+        self.assertNotEqual(self.port, original_port)
+        queue = self.queue()
+        self.assertEqual(queue["language"], "uk")
+        self.assertEqual(self.queue("?queue=demo")["language"], "uk")
+        self.assertFalse(queue["settings"]["has_openai_key"])
+        self.assertFalse(queue["settings"]["has_telegram_token"])
+        self.assertTrue(queue["can_exit"])
+        self.assertEqual(self.post("/api/exit", token, {})[0], 403)
+        self.assertEqual(self.post("/api/exit", queue["token"], {}), (200, {}))
+
     def test_snapshot_import_uses_a_larger_request_limit(self):
         token = self.queue()["token"]
         text = json.dumps([{"body": "a" * 20_000, "title": str(i)} for i in range(4)])
-        self.assertEqual(self.post("/api/import", token, {"text": text}), (200, {"added":4, "duplicates":0, "skipped":0}))
-        self.assertEqual(self.post("/api/import", token, {"text": " " * 1_000_001}), (400, {"error":"invalid_snapshot"}))
+        self.assertEqual(
+            self.post("/api/import", token, {"text": text}),
+            (200, {"added": 4, "duplicates": 0, "skipped": 0}),
+        )
+        self.assertEqual(
+            self.post("/api/import", token, {"text": " " * 1_000_001}),
+            (400, {"error": "invalid_snapshot"}),
+        )
         self.assertEqual(len(self.queue()["drafts"]), 4)
         self.assertFalse(self.queue()["can_exit"])
         self.assertEqual(self.post("/api/exit", token, {})[0], 404)

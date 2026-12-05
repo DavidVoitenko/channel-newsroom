@@ -112,7 +112,11 @@ def send_message(token: str, chat: str, body: str) -> tuple[str, int | None]:
 
 
 def begin_delivery(
-    store: Store, draft_id: int, token: str, destination: str, *,
+    store: Store,
+    draft_id: int,
+    token: str,
+    destination: str,
+    *,
     revision: str | None = None,
 ) -> dict:
     if store.is_demo():

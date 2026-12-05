@@ -2,3 +2,5 @@ recursive-include examples *.json *.xml
 recursive-include tests *.py
 recursive-include docs *.md *.png
 recursive-include packaging *.py *.png *.ico *.icns
+recursive-include preview *.py *.cjs *.js
+recursive-include browser_tests *.py *.txt

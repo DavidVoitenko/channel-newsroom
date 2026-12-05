@@ -7,12 +7,12 @@ has access to the queue or an operation that approves or publishes a draft.
 import http.client
 import json
 import os
-from pathlib import Path
 import re
 import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -66,7 +66,9 @@ class ProviderError(Exception):
 
 
 def validate_model(model: str) -> None:
-    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", model):
+    if not isinstance(model, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", model
+    ):
         raise ValueError("invalid model ID")
 
 
@@ -102,7 +104,11 @@ def _post(raw: bytes | str) -> str:
 
 def _api_result(response: dict) -> str:
     output = response.get("output")
-    if response.get("status") != "completed" or response.get("error") or not isinstance(output, list):
+    if (
+        response.get("status") != "completed"
+        or response.get("error")
+        or not isinstance(output, list)
+    ):
         raise ProviderError("generation_invalid")
     final = []
     for item in output:
@@ -111,7 +117,9 @@ def _api_result(response: dict) -> str:
         if item.get("type") == "reasoning":
             continue
         if (item.get("type"), item.get("role"), item.get("status")) != (
-            "message", "assistant", "completed"
+            "message",
+            "assistant",
+            "completed",
         ):
             raise ProviderError("generation_invalid")
         if item.get("phase") == "commentary":
@@ -139,14 +147,22 @@ def _openai(api_key: str, model: str, notes: str) -> str:
         ],
         "store": False,
         "max_output_tokens": 4096,
-        "text": {"format": {
-            "type": "json_schema", "name": "telegram_draft", "schema": _SCHEMA, "strict": True,
-        }},
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "telegram_draft",
+                "schema": _SCHEMA,
+                "strict": True,
+            }
+        },
     }
     request = Request(
         _ENDPOINT,
         data=json.dumps(payload, ensure_ascii=False).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
         method="POST",
     )
     opener = build_opener(ProxyHandler({}), _NoRedirect())
@@ -176,7 +192,13 @@ def _search_dirs() -> list[Path]:
         if local and Path(local).is_absolute():
             dirs.append(Path(local) / "Programs/OpenAI/Codex/bin")
     else:
-        dirs.extend([Path.home() / ".local/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
+        dirs.extend(
+            [
+                Path.home() / ".local/bin",
+                Path("/opt/homebrew/bin"),
+                Path("/usr/local/bin"),
+            ]
+        )
     return list(dict.fromkeys(dirs))
 
 
@@ -185,10 +207,12 @@ def _codex_path() -> Path | None:
     filename = "codex.exe" if sys.platform == "win32" else "codex"
     candidates = [directory / filename for directory in _search_dirs()]
     if sys.platform == "darwin":
-        candidates.append(Path(
-            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/"
-            "CodexCLI.app/Contents/MacOS/codex"
-        ))
+        candidates.append(
+            Path(
+                "/Applications/ChatGPT.app/Contents/Resources/codex-cli/"
+                "CodexCLI.app/Contents/MacOS/codex"
+            )
+        )
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
@@ -205,10 +229,28 @@ def codex_available() -> bool:
 
 def _codex_env() -> dict[str, str]:
     allowed = {
-        "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP", "CODEX_HOME",
-        "USERPROFILE", "USERNAME", "LOCALAPPDATA", "APPDATA", "SYSTEMROOT", "WINDIR",
-        "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "HOMEDRIVE", "HOMEPATH",
-        "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "CODEX_HOME",
+        "USERPROFILE",
+        "USERNAME",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "SYSTEMROOT",
+        "WINDIR",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
     }
     env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
     env["PATH"] = os.pathsep.join(str(directory) for directory in _search_dirs())
@@ -219,28 +261,43 @@ def _codex_args() -> list[str]:
     # Current CLI still includes global AGENTS.md and some built-in tools.
     # Keep this route limited to trusted editor notes.
     args = [
-        "exec", "--strict-config", "--ephemeral", "--ignore-user-config",
-        "--skip-git-repo-check", "--output-schema", "schema.json",
+        "exec",
+        "--strict-config",
+        "--ephemeral",
+        "--ignore-user-config",
+        "--skip-git-repo-check",
+        "--output-schema",
+        "schema.json",
     ]
     overrides = [
         'approval_policy="never"',
         'default_permissions="newsroom"',
         'permissions.newsroom.filesystem={":root"="deny",":minimal"="read",":workspace_roots"="read"}',
-        'permissions.newsroom.network.enabled=false',
+        "permissions.newsroom.network.enabled=false",
         'web_search="disabled"',
-        'agents.enabled=false',
-        'skills.include_instructions=false',
-        'project_doc_max_bytes=0',
-        'include_environment_context=false',
-        'analytics.enabled=false',
-        'instructions=' + json.dumps(_INSTRUCTIONS),
+        "agents.enabled=false",
+        "skills.include_instructions=false",
+        "project_doc_max_bytes=0",
+        "include_environment_context=false",
+        "analytics.enabled=false",
+        "instructions=" + json.dumps(_INSTRUCTIONS),
     ]
     for override in overrides:
         args.extend(("-c", override))
     for feature in (
-        "apps", "plugins", "hooks", "shell_tool", "shell_snapshot", "unified_exec",
-        "computer_use", "browser_use", "image_generation", "memories", "view_image",
-        "goals", "tool_suggest",
+        "apps",
+        "plugins",
+        "hooks",
+        "shell_tool",
+        "shell_snapshot",
+        "unified_exec",
+        "computer_use",
+        "browser_use",
+        "image_generation",
+        "memories",
+        "view_image",
+        "goals",
+        "tool_suggest",
     ):
         args.extend(("--disable", feature))
     return [*args, "-"]
@@ -250,8 +307,13 @@ def _run_cli(command: list[str], workdir: str, data: bytes) -> bytes:
     windows = sys.platform == "win32"
     with tempfile.TemporaryFile(dir=workdir) as output:
         with subprocess.Popen(
-            command, cwd=workdir, env=_codex_env(), stdin=subprocess.PIPE,
-            stdout=output, stderr=subprocess.DEVNULL, start_new_session=not windows,
+            command,
+            cwd=workdir,
+            env=_codex_env(),
+            stdin=subprocess.PIPE,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            start_new_session=not windows,
             creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
         ) as process:
             try:
@@ -277,21 +339,27 @@ def _codex(notes: str) -> str:
         if binary is None:
             raise ProviderError("codex_unavailable")
         with tempfile.TemporaryDirectory(prefix="newsroom-") as workdir:
-            Path(workdir, "schema.json").write_text(json.dumps(_SCHEMA), encoding="utf-8")
+            Path(workdir, "schema.json").write_text(
+                json.dumps(_SCHEMA), encoding="utf-8"
+            )
             result = _run_cli([str(binary), *_codex_args()], workdir, notes.encode())
     except (OSError, RuntimeError):
         raise ProviderError("codex_failed") from None
     return _post(result)
 
 
-def generate(*, provider: str, model: str, api_key: str, body: str, language: str) -> str:
+def generate(
+    *, provider: str, model: str, api_key: str, body: str, language: str
+) -> str:
     """Return a proposed body without saving it or modifying review state."""
     if not isinstance(body, str) or not body.strip() or len(body) > 20_000:
         raise ValueError("notes must contain 1 to 20,000 characters")
     if not isinstance(language, str) or language not in _LANGUAGES:
         raise ValueError("unsupported draft language")
     body.encode()
-    notes = json.dumps({"language": _LANGUAGES[language], "notes": body}, ensure_ascii=False)
+    notes = json.dumps(
+        {"language": _LANGUAGES[language], "notes": body}, ensure_ascii=False
+    )
     if provider == "openai":
         validate_model(model)
         validate_api_key(api_key)

@@ -8,6 +8,8 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .guides import LANGUAGES
+
 _DRAFT_COLUMNS = (
     "id, title, source_url, body, status, created_at, destination, message_id, version"
 )
@@ -48,6 +50,18 @@ _SAMPLES = (
         "The fictional town will try two extra stops for three weeks. The timetable is still a draft.",
     ),
 )
+
+
+def pristine_sample(draft: dict) -> str | None:
+    """Identify untouched sample content within a known demo queue."""
+    if draft["status"] != "draft" or draft["version"] != 0:
+        return None
+    fields = (draft["title"], draft["source_url"], draft["body"])
+    if fields == _SAMPLES[0]:
+        return "previewLibrary"
+    if fields == _SAMPLES[1]:
+        return "previewBus"
+    return None
 
 
 def _required_text(value: str, field: str, limit: int | None = None) -> str:
@@ -102,8 +116,14 @@ def _content_key(title: str, body: str) -> str:
 
 def review_revision(draft: dict) -> str:
     # The version changes even when an editor approves identical text again.
-    values = (draft["id"], draft["created_at"], draft["version"], draft["status"],
-              draft["body"], draft["destination"])
+    values = (
+        draft["id"],
+        draft["created_at"],
+        draft["version"],
+        draft["status"],
+        draft["body"],
+        draft["destination"],
+    )
     return hashlib.sha256(json.dumps(values).encode("ascii")).hexdigest()
 
 
@@ -173,6 +193,22 @@ class Store:
     def is_demo(self) -> bool:
         return bool(self._db.execute(f"SELECT {_IS_DEMO}").fetchone()[0])
 
+    def language(self) -> str | None:
+        row = self._db.execute(
+            "SELECT key FROM metadata WHERE key GLOB 'language=*'"
+        ).fetchone()
+        value = row["key"].removeprefix("language=") if row else None
+        return value if value in LANGUAGES else None
+
+    def set_language(self, value: str) -> None:
+        if value not in LANGUAGES:
+            raise ValueError("unsupported language")
+        with self._db:
+            self._db.execute("DELETE FROM metadata WHERE key GLOB 'language=*'")
+            self._db.execute(
+                "INSERT INTO metadata (key) VALUES (?)", (f"language={value}",)
+            )
+
     def seed_demo(self) -> None:
         self.mark_demo(require_empty=True)
         for entry in _SAMPLES:
@@ -187,7 +223,9 @@ class Store:
         """
         return self.add_with_result(title, source_url, body)[0]
 
-    def add_with_result(self, title: str, source_url: str, body: str) -> tuple[dict, bool]:
+    def add_with_result(
+        self, title: str, source_url: str, body: str
+    ) -> tuple[dict, bool]:
         """Return the stored draft and whether this operation created it."""
         title = _required_text(title, "title", _TITLE_LIMIT)
         body = _required_text(body, "body", _BODY_LIMIT)
@@ -235,6 +273,7 @@ class Store:
         body: str | None = None,
         *,
         revision: str | None = None,
+        sample_title: str | None = None,
     ) -> dict:
         if body is not None:
             body = _required_text(body, "body", _BODY_LIMIT)
@@ -251,11 +290,22 @@ class Store:
             allowed = "'draft', 'returned', 'approved', 'rejected'"
         else:
             raise ValueError("Review action must be approve, return or save with text")
-        return self._transition(
-            draft_id, action, updates, (body,), allowed, revision=revision
-        )
+        args = (body,)
+        if sample_title is not None:
+            if not self.is_demo() or body is None or revision is None:
+                raise ValueError("Only a complete demo sample can be localized")
+            sample = self.get(draft_id)
+            if review_revision(sample) != revision:
+                raise ReviewConflict("Draft has changed. Reload before reviewing.")
+            if not pristine_sample(sample):
+                raise ValueError("Only an untouched demo sample can be localized")
+            updates += ", title = ?"
+            args += (_required_text(sample_title, "title", _TITLE_LIMIT),)
+        return self._transition(draft_id, action, updates, args, allowed, revision=revision)
 
-    def claim_delivery(self, draft_id: int, destination: str, *, revision: str | None = None) -> dict:
+    def claim_delivery(
+        self, draft_id: int, destination: str, *, revision: str | None = None
+    ) -> dict:
         destination = _required_text(destination, "destination")
         return self._transition(
             draft_id,
@@ -284,7 +334,9 @@ class Store:
             "'sending'",
         )
 
-    def resolve_delivery(self, draft_id: int, message_id: int, *, revision: str | None = None) -> dict:
+    def resolve_delivery(
+        self, draft_id: int, message_id: int, *, revision: str | None = None
+    ) -> dict:
         """Record an operator-confirmed message ID for an incomplete delivery."""
         _validate_id(message_id, "Message ID")
         return self._transition(

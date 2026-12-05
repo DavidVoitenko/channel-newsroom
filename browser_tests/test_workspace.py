@@ -12,7 +12,8 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from channel_newsroom.panel import make_server
-from channel_newsroom.store import Store
+from channel_newsroom.providers import ProviderError
+from channel_newsroom.store import Store, _SAMPLES
 
 
 TELEGRAM_TOKEN = "123456789:synthetic_test_value_12345"
@@ -27,10 +28,19 @@ SOURCE = "https://example.org/library-schedule"
 
 def open_workspace(page, server, language="en"):
     origin = f"http://127.0.0.1:{server.server_port}"
-    page.route("**/*", lambda route: (
-        route.continue_() if route.request.url.startswith(origin + "/") else route.abort()
-    ))
-    page.goto(f"{origin}/?lang={language}#access={server.access_token}")
+
+    def local_requests_only(route):
+        if route.request.url.startswith(origin + "/"):
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route("**/*", local_requests_only)
+    query = f"?lang={language}" if language else ""
+    with page.expect_response(f"{origin}/panel.css") as stylesheet:
+        page.goto(f"{origin}/{query}#access={server.access_token}")
+    if not stylesheet.value.ok:
+        raise AssertionError(f"Workspace stylesheet returned HTTP {stylesheet.value.status}")
     expect(page.locator("#new-draft")).to_be_visible()
 
 
@@ -69,6 +79,14 @@ def open_connections(page):
     return page.locator("#settings")
 
 
+def configure_telegram(page):
+    settings = open_connections(page)
+    page.locator("#telegram-token").fill(TELEGRAM_TOKEN)
+    page.locator("#chat-id").fill(DESTINATION)
+    settings.locator('button[type="submit"]').click()
+    expect(page.locator("#status")).to_have_attribute("data-tone", "success")
+
+
 class WorkspaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -101,6 +119,7 @@ class WorkspaceTests(unittest.TestCase):
 
     def new_page(self, width=1280, height=900, language="en"):
         page = self.browser.new_page(viewport={"width": width, "height": height}, locale="en-US")
+        page.set_default_timeout(8_000)
         self.addCleanup(page.close)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -109,7 +128,7 @@ class WorkspaceTests(unittest.TestCase):
         return page
 
     def test_edit_review_cancel_and_send_the_confirmed_text(self):
-        page = self.new_page()
+        page = self.new_page(width=375, height=812)
         select_queue(page, "work")
         card = add_draft(page, TITLE, FIRST_BODY, SOURCE)
         expect(card.locator(f'a[href="{SOURCE}"]')).to_be_visible()
@@ -136,6 +155,7 @@ class WorkspaceTests(unittest.TestCase):
         action(card, "preview").click()
         dialog = page.get_by_role("dialog")
         expect(dialog).to_be_visible()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         self.assertEqual(page.locator("#confirmation-text").text_content(), REVISED_BODY)
         expect(page.locator("#confirmation-destination")).to_contain_text(DESTINATION)
         page.locator("#cancel").click()
@@ -161,7 +181,7 @@ class WorkspaceTests(unittest.TestCase):
         page = self.new_page(width=375, height=812, language="uk")
         expect(page.locator("html")).to_have_attribute("lang", "uk")
         select_queue(page, "work")
-        card = add_draft(page, TITLE, FIRST_BODY)
+        card = add_draft(page, TITLE, FIRST_BODY, SOURCE + "/" + "long-link-" * 25)
         card.locator("textarea").fill(REVISED_BODY)
         page.locator('#new-draft [name="title"]').fill("Pending intake title")
         page.locator('#new-draft [name="body"]').fill("Pending intake text")
@@ -187,6 +207,15 @@ class WorkspaceTests(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
         self.telegram.assert_not_called()
         self.generate.assert_not_called()
+
+    def test_selected_language_is_remembered_in_a_fresh_browser_context(self):
+        page = self.new_page()
+        page.locator("#language").select_option("uk")
+        expect(page.locator("html")).to_have_attribute("lang", "uk")
+        page.locator("#refresh").click()
+        expect(page.locator("#status")).to_be_empty()
+        fresh_page = self.new_page(language=None)
+        expect(fresh_page.locator("html")).to_have_attribute("lang", "uk")
 
     def test_stale_review_does_not_replace_another_edit_or_erase_local_text(self):
         page = self.new_page()
@@ -223,6 +252,23 @@ class WorkspaceTests(unittest.TestCase):
         composer.locator('[name="title"]').fill(TITLE)
         composer.locator('[name="source_url"]').fill(SOURCE)
         composer.locator('[name="notes"]').fill(notes)
+        composer.locator('[name="body"]').fill(FIRST_BODY)
+        with page.expect_event("dialog") as canceled:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            page.locator("#generate").click()
+        self.assertEqual(canceled.value.type, "confirm")
+        expect(composer.locator('[name="body"]')).to_have_value(FIRST_BODY)
+        self.generate.assert_not_called()
+
+        self.generate.side_effect = ProviderError("provider_failed")
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.locator("#generate").click()
+        expect(page.locator("#status")).to_have_attribute("data-tone", "error")
+        expect(composer.locator('[name="body"]')).to_have_value(FIRST_BODY)
+
+        self.generate.side_effect = None
+        self.generate.reset_mock()
+        page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#generate").click()
         expect(composer.locator('[name="body"]')).to_have_value(REVISED_BODY)
         expect(composer.locator('[name="title"]')).to_have_value(TITLE)
@@ -242,11 +288,7 @@ class WorkspaceTests(unittest.TestCase):
         card = add_draft(page, TITLE, REVISED_BODY)
         action(card, "approve").click()
         expect(card).to_have_attribute("data-status", "approved")
-        settings = open_connections(page)
-        page.locator("#telegram-token").fill(TELEGRAM_TOKEN)
-        page.locator("#chat-id").fill(DESTINATION)
-        settings.locator('button[type="submit"]').click()
-        expect(page.locator("#status")).to_have_attribute("data-tone", "success")
+        configure_telegram(page)
         action(card, "preview").click()
         expect(page.locator("#confirmation-destination")).to_contain_text(DESTINATION)
 
@@ -261,6 +303,27 @@ class WorkspaceTests(unittest.TestCase):
         expect(page.locator("#status")).to_have_attribute("data-tone", "error")
         expect(card).to_have_attribute("data-status", "approved")
         self.telegram.assert_not_called()
+
+    def test_uncertain_delivery_can_record_a_receipt_without_sending_again(self):
+        self.telegram.return_value = ("uncertain", None)
+        page = self.new_page()
+        select_queue(page, "work")
+        configure_telegram(page)
+        card = add_draft(page, TITLE, REVISED_BODY)
+        action(card, "approve").click()
+        action(card, "preview").click()
+        page.locator("#confirm").click()
+        expect(card).to_have_attribute("data-status", "uncertain")
+        expect(action(card, "preview")).to_have_count(0)
+        page.locator("#refresh").click()
+        action(card, "resolve").click()
+        expect(page.locator("#confirmation-destination")).to_contain_text(DESTINATION)
+        exact_id = 2**53 + 1
+        page.locator("#message-id").fill(str(exact_id))
+        page.locator("#confirm").click()
+        expect(card).to_have_attribute("data-status", "sent")
+        expect(card).to_contain_text(str(exact_id))
+        self.telegram.assert_called_once_with(TELEGRAM_TOKEN, DESTINATION, REVISED_BODY)
 
     def test_import_reads_a_local_file_and_leaves_existing_edits_intact(self):
         page = self.new_page()
@@ -286,3 +349,32 @@ class WorkspaceTests(unittest.TestCase):
         expect(article(page, imported["title"])).to_have_attribute("data-status", "draft")
         expect(card.locator("textarea")).to_have_value(REVISED_BODY)
         self.telegram.assert_not_called()
+
+    def test_pristine_demo_sample_localizes_until_review(self):
+        original_title, source, original_body = _SAMPLES[0]
+        with Store(self.database) as store:
+            store.add(*_SAMPLES[0])
+        page = self.new_page(language="uk")
+        select_queue(page, "demo")
+        card = page.locator("article").filter(has=page.locator(f'a[href="{source}"]'))
+        title, body = page.evaluate("[labels.uk.previewLibraryTitle, labels.uk.previewLibraryBody]")
+        expect(card.locator("h3")).to_have_text(title)
+        expect(card.locator("textarea")).to_have_value(body)
+        action(card, "approve").click()
+        expect(card).to_have_attribute("data-status", "approved")
+        page.locator("#language").select_option("en")
+        page.locator("#refresh").click()
+        expect(card.locator("h3")).to_have_text(title)
+        expect(card.locator("pre")).to_have_text(body)
+        action(card, "return").click()
+        card.locator("textarea").fill("Editor's own text")
+        action(card, "save").click()
+        expect(action(card, "save")).to_be_disabled()
+        page.locator("#language").select_option("ru")
+        select_queue(page, "work")
+        expect(card.locator("h3")).to_have_text(original_title)
+        expect(card.locator("textarea")).to_have_value(original_body)
+        select_queue(page, "demo")
+        expect(page.locator("#drafts article")).to_have_count(2)
+        expect(card.locator("h3")).to_have_text(title)
+        expect(card.locator("textarea")).to_have_value("Editor's own text")

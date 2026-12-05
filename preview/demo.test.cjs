@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
+const {readdirSync, readFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {test} = require('node:test');
 const vm = require('node:vm');
@@ -23,6 +23,7 @@ async function review(demo, draft, action, body = draft.body) {
 
 test('build uses only relative panel assets and has an isolated demo transport', () => {
   const html = readFileSync(join(site, 'index.html'), 'utf8');
+  assert.deepEqual(readdirSync(site).sort(), ['demo.js', 'index.html', 'labels.js', 'panel.css', 'panel.js']);
   const assets = [...html.matchAll(/(?:src|href)="\.\/([^"/]+)"/g)].map(match => match[1]);
   for (const asset of ['demo.js', 'labels.js', 'panel.js', 'panel.css']) {
     assert.ok(assets.includes(asset));
@@ -31,6 +32,30 @@ test('build uses only relative panel assets and has an isolated demo transport',
   assert.doesNotMatch(html, /panel-transport\.js/);
   assert.match(html, /connect-src 'none'/);
   assert.match(html, /form-action 'none'/);
+});
+
+test('all 15 panel dictionaries contain every English key and every template label', () => {
+  const html = readFileSync(join(site, 'index.html'), 'utf8');
+  const available = [...html.matchAll(/<option value="([a-z]+)" lang=/g)].map(match => match[1]);
+  const translations = vm.runInNewContext(readFileSync(join(site, 'labels.js'), 'utf8') + '\nlabels;');
+  assert.equal(available.length, 15);
+  assert.deepEqual(available.sort(), Object.keys(translations).sort());
+
+  const englishKeys = Object.keys(translations.en).sort();
+  const requiredKeys = new Set([
+    ...Array.from(html.matchAll(/data-label="([^"\s]+)"/g), match => match[1]),
+    'previewLibraryTitle', 'previewLibraryBody', 'previewBusTitle', 'previewBusBody',
+  ]);
+  for (const key of requiredKeys) {
+    assert.ok(Object.hasOwn(translations.en, key), `English is missing ${key}`);
+  }
+  for (const language of available) {
+    const dictionary = translations[language];
+    assert.deepEqual(Object.keys(dictionary).sort(), englishKeys, `${language} keys differ from English`);
+    for (const [key, value] of Object.entries(dictionary)) {
+      assert.ok(typeof value === 'string' && value.trim(), `${language} has empty or invalid ${key}`);
+    }
+  }
 });
 
 test('adding, saving, approving and returning works in one tab only', async () => {
@@ -57,6 +82,7 @@ test('adding, saving, approving and returning works in one tab only', async () =
   assert.equal(repeat.draft.body, 'Changed draft');
 
   await assert.rejects(tab.request('/api/settings', {}), /not_found/);
+  await assert.rejects(tab.request('/api/drafts?queue=work'), /not_found/);
   await assert.rejects(tab.request(`/api/drafts/${draft.id}/send`, {}), /not_found/);
   const newTab = await demo().request('/api/drafts');
   assert.equal(newTab.drafts.length, 2);

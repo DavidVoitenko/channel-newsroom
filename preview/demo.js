@@ -82,7 +82,7 @@
     const sample = samples.get(id);
     if (sample) {
       const displayed = localize(current);
-      if (body !== displayed.body || action === 'approve') {
+      if (body !== displayed.body || action !== 'return') {
         title = displayed.title;
         samples.delete(id);
       } else {
@@ -98,7 +98,10 @@
 
   async function request(path, data) {
     const url = new URL(path, location.origin);
-    if (url.origin !== location.origin) throw new Error('not_found');
+    const queue = url.searchParams.get('queue');
+    if (url.origin !== location.origin || (queue !== null && queue !== 'demo')) {
+      throw new Error('not_found');
+    }
     if (url.pathname === '/api/drafts') {
       if (data !== undefined) return add(data);
       return {

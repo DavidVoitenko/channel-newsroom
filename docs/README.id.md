@@ -1,6 +1,12 @@
+![Channel Newsroom](images/banner-id.png)
+
 # Channel Newsroom
 
 Ruang kerja editorial untuk editor satu kanal Telegram. Kumpulkan catatan sumber, tulis atau buat draf, periksa draf berdasarkan sumbernya, setujui teks final, lalu kirim satu kiriman setiap kali.
+
+[Coba di browser](https://davidvoitenko.github.io/channel-newsroom/?lang=id) · [Semua berkas rilis](https://github.com/DavidVoitenko/channel-newsroom/releases/latest) · [CLI](cli.md)
+
+[English](../README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · [Español](README.es.md) · [Português](README.pt.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [Nederlands](README.nl.md) · [Svenska](README.sv.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Filipino](README.fil.md) · [Bahasa Indonesia](README.id.md)
 
 **Unduh**
 
@@ -8,23 +14,21 @@ Ruang kerja editorial untuk editor satu kanal Telegram. Kumpulkan catatan sumber
 - [Windows x64](https://github.com/DavidVoitenko/channel-newsroom/releases/latest/download/channel-newsroom-windows-x64.zip). Ekstrak berkasnya lalu buka `Channel Newsroom.exe`.
 - [Linux x64](https://github.com/DavidVoitenko/channel-newsroom/releases/latest/download/channel-newsroom-linux-x64.tar.gz). Ekstrak berkasnya lalu jalankan `./channel-newsroom` dari direktori hasil ekstraksi.
 
-[Semua berkas rilis](https://github.com/DavidVoitenko/channel-newsroom/releases/latest) · [Coba di browser](https://davidvoitenko.github.io/channel-newsroom/) · [English](../README.md) · [CLI](cli.md) · [हिन्दी](README.hi.md) · [Filipino](README.fil.md)
-
 ## Coba demo
 
-Aplikasi membuka browser default Anda. Pilih bahasa, lalu pilih **Demo queue**. Buka cerita fiktif, edit teksnya, simpan, lalu setujui. Mode demo memiliki antrean terpisah. Mode ini tidak memerlukan akun atau API key. Permintaan model dan pengiriman ke Telegram dinonaktifkan. Perubahan pada demo daring akan direset saat halaman dimuat ulang.
+Aplikasi membuka browser default Anda. Pilih bahasa, lalu pilih **Antrean Demo**. Buka cerita fiktif, edit teksnya, simpan, lalu setujui. Mode demo memiliki antrean terpisah. Mode ini tidak memerlukan akun atau API key. Permintaan model dan pengiriman ke Telegram dinonaktifkan. Perubahan pada demo daring akan direset saat halaman dimuat ulang.
 
 ## Terbitkan kiriman pertama
 
-1. Beralih ke **My queue**. Masukkan judul, URL sumber opsional, dan isi kiriman. Judul wajib diisi untuk menambahkan draf ke antrean. Pilih **Add draft**. Impor berkas UTF-8 lokal dari JSON, RSS, atau Atom hingga 1 MB melalui **Import from file** → **Import drafts** atau command line.
+1. Beralih ke **Antrean Saya**. Masukkan judul, URL sumber opsional, dan isi kiriman. Judul wajib diisi untuk menambahkan draf ke antrean. Pilih **Tambahkan draf**. Impor berkas UTF-8 lokal dari JSON, RSS, atau Atom hingga 1 MB melalui **Impor dari file** → **Impor draf** atau command line.
 2. Periksa sumbernya, edit isi kiriman, lalu setujui draf. Judul berfungsi sebagai label editor. Telegram menerima isi kiriman sebagai teks biasa.
 3. Buat bot Telegram dengan [@BotFather](https://t.me/BotFather). Jadikan bot administrator dengan izin untuk mengirim kiriman di kanal uji yang Anda kendalikan.
-4. Buka **Connections**. Masukkan token bot dan nama pengguna kanal seperti `@ExampleChannel`, atau ID chat numerik negatif. Simpan pengaturan.
-5. Pilih **Preview for Telegram** pada draf yang sudah disetujui. Periksa tujuan dan teks persisnya, lalu pilih **Send to Telegram** satu kali.
+4. Buka **Koneksi**. Masukkan token bot dan nama pengguna kanal seperti `@ExampleChannel`, atau ID chat numerik negatif. Simpan pengaturan.
+5. Pilih **Pratinjau untuk Telegram** pada draf yang sudah disetujui. Periksa tujuan dan teks persisnya, lalu pilih **Kirim ke Telegram** satu kali.
 
 ## Buat draf yang dapat diedit
 
-Buka **Connections** dan pilih asisten penulisan. Untuk **OpenAI API**, masukkan [project key](https://platform.openai.com/api-keys) dan model yang tersedia. Penggunaan API ditagih secara terpisah. Untuk **Codex CLI**, [instal CLI](https://developers.openai.com/codex/cli/), jalankan `codex login` di terminal, lalu mulai ulang aplikasi. Masukkan judul dan URL opsional di formulir. Pilih bahasa draf dari menu **Language** di header, masukkan catatan sumber, lalu pilih **Generate draft**. Periksa klaim dan edit hasilnya sebelum menambahkannya ke antrean. Hanya catatan sumber dan bahasa draf yang dikirim ke penyedia terpilih. Judul dan URL tidak disertakan dalam konteks pembuatan draf.
+Buka **Koneksi** dan pilih asisten penulisan. Untuk **OpenAI API**, masukkan [project key](https://platform.openai.com/api-keys) dan model yang tersedia. Penggunaan API ditagih secara terpisah. Untuk **Codex CLI**, [instal CLI](https://developers.openai.com/codex/cli/), jalankan `codex login` di terminal, lalu mulai ulang aplikasi. Masukkan judul dan URL opsional di formulir. Pilih bahasa draf dari menu **Bahasa** di header, masukkan catatan sumber, lalu pilih **Buat draf**. Periksa klaim dan edit hasilnya sebelum menambahkannya ke antrean. Hanya catatan sumber dan bahasa draf yang dikirim ke penyedia terpilih. Judul dan URL tidak disertakan dalam konteks pembuatan draf.
 
 ## Privasi dan masalah pengiriman
 

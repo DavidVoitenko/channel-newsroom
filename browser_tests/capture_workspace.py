@@ -43,7 +43,7 @@ def capture(browser, directory, language, samples):
     with make_server(database, allow_exit=True) as server:
         worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
         worker.start()
-        page = browser.new_page(viewport={"width": 1360, "height": 900}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 1360, "height": 960}, device_scale_factor=1)
         try:
             open_workspace(page, server, language)
             select_queue(page, "work")

@@ -7,14 +7,16 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tarfile
 import tempfile
 import time
 import zipfile
 from contextlib import contextmanager
+from importlib.metadata import distribution
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, Request, build_opener, urlopen
 
 TARGETS = {
     "macos-arm64": ("darwin", "arm64"),
@@ -33,11 +35,13 @@ def _build(target: str) -> None:
 
     args = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-        "--specpath", "build", "--collect-data", "channel_newsroom",
+        "--specpath", "build", "--collect-data", "channel_newsroom", "--collect-data", "certifi",
         "--collect-submodules", "channel_newsroom",
     ]
     if sys.platform == "darwin":
-        import tkinter  # noqa: F401 — require the Python build with bundled Tcl/Tk
+        import tkinter  # Require a Python build with Tcl/Tk.
+
+        assert tkinter.TkVersion
 
         args += [
             "--onedir", "--windowed", "--name", APP_NAME,
@@ -48,7 +52,43 @@ def _build(target: str) -> None:
         args += ["--onefile", "--windowed", "--name", APP_NAME, "--exclude-module", "tkinter"]
     else:
         args += ["--onefile", "--name", "channel-newsroom", "--exclude-module", "tkinter"]
+    icon_suffix = {"darwin": "icns", "win32": "ico"}.get(sys.platform)
+    if icon_suffix is not None:
+        icon = Path(f"packaging/newsroom.{icon_suffix}")
+        if icon.is_file():
+            args += ["--icon", str(icon.resolve())]
     subprocess.run(args + ["packaging/desktop_entry.py"], check=True)
+
+
+def _licenses(scratch: Path) -> Path:
+    licenses = scratch / "licenses"
+    licenses.mkdir()
+    python_license = licenses / "Python.txt"
+    for candidate in (Path(sys.base_prefix) / "LICENSE.txt", Path(sysconfig.get_path("stdlib")) / "LICENSE.txt"):
+        if candidate.is_file():
+            shutil.copyfile(candidate, python_license)
+            break
+    else:
+        url = f"https://raw.githubusercontent.com/python/cpython/v{platform.python_version()}/LICENSE"
+        with urlopen(url, timeout=15) as response:
+            python_license.write_bytes(response.read())
+    for name in ("PyInstaller", "certifi"):
+        dist = distribution(name)
+        for entry in dist.files:
+            if entry.parent.name == "licenses":
+                shutil.copyfile(entry.locate(), licenses / f"{name}-{entry.name}")
+    if sys.platform == "darwin":
+        for name in ("Tcl", "Tk"):
+            framework = Path(sys.base_prefix) / "Frameworks" / f"{name}.framework"
+            for notice in framework.glob("Versions/*/Resources/license.terms"):
+                shutil.copyfile(notice, licenses / f"{name}.txt")
+                break
+    elif sys.platform == "linux":
+        for name in ("libssl3", "liblzma5", "libbz2-1.0", "zlib1g", "libffi8", "libcrypt1", "libexpat1"):
+            notice = Path("/usr/share/doc") / name / "copyright"
+            if notice.is_file():
+                shutil.copyfile(notice, licenses / f"{name}.txt")
+    return licenses
 
 
 def _archive(target: str, scratch: Path) -> Path:
@@ -57,15 +97,18 @@ def _archive(target: str, scratch: Path) -> Path:
     extracted = scratch / "Extracted application"
     extracted.mkdir()
     base = output / f"channel-newsroom-{target}"
+    licenses = _licenses(scratch)
     if sys.platform == "darwin":
         app = f"{APP_NAME}.app"
         to_pack = scratch / "bundle"
         to_pack.mkdir()
         subprocess.run(["ditto", f"dist/{app}", to_pack / app], check=True)
         shutil.copyfile("LICENSE", to_pack / "LICENSE")
+        shutil.copytree(licenses, to_pack / licenses.name)
         archive = base.with_suffix(".zip")
         subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", to_pack, archive], check=True)
         subprocess.run(["ditto", "-x", "-k", archive, extracted], check=True)
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", extracted / app], check=True)
         return extracted / app / "Contents" / "MacOS" / APP_NAME
 
     if sys.platform == "win32":
@@ -74,6 +117,8 @@ def _archive(target: str, scratch: Path) -> Path:
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
             package.write(Path("dist") / executable, executable)
             package.write("LICENSE")
+            for notice in licenses.iterdir():
+                package.write(notice, Path(licenses.name) / notice.name)
         with zipfile.ZipFile(archive) as package:
             package.extractall(extracted)
     else:
@@ -82,6 +127,7 @@ def _archive(target: str, scratch: Path) -> Path:
         with tarfile.open(archive, "w:gz") as package:
             package.add(Path("dist") / executable, executable)
             package.add("LICENSE")
+            package.add(licenses, licenses.name)
         with tarfile.open(archive) as package:
             package.extractall(extracted, filter="data")
     return extracted / executable
@@ -92,9 +138,12 @@ def _launch(executable: Path, link_path: Path, data_root: Path):
     environment = os.environ.copy()
     for key in ("HOME", "LOCALAPPDATA", "XDG_DATA_HOME"):
         environment[key] = str(data_root)
+    environment.pop("SSL_CERT_FILE", None)
+    environment["SSL_CERT_DIR"] = str(data_root / "No host CA store")
     process = subprocess.Popen([executable, "--link-file", link_path], env=environment)
     try:
-        deadline = time.monotonic() + 25
+        startup_timeout = 90 if sys.platform == "darwin" else 30
+        deadline = time.monotonic() + startup_timeout
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"The packaged launcher exited with code {process.returncode}")
@@ -106,7 +155,15 @@ def _launch(executable: Path, link_path: Path, data_root: Path):
                     yield process, origin, {"X-Panel-Token": url.fragment.removeprefix("access=")}
                     return
             time.sleep(0.1)
-        raise RuntimeError("The packaged launcher did not start in time")
+        if sys.platform == "darwin":
+            report = link_path.with_suffix(".sample.txt")
+            try:
+                subprocess.run(["/usr/bin/sample", str(process.pid), "1", "10", "-file", report], timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            if report.is_file():
+                print("\n".join(report.read_text(errors="replace").splitlines()[:80]))
+        raise RuntimeError(f"The packaged launcher did not start within {startup_timeout} seconds")
     finally:
         if process.poll() is None:
             process.terminate()
@@ -139,7 +196,8 @@ def _smoke(executable: Path, scratch: Path) -> None:
     draft = {"title": "Packaging smoke test", "source_url": "https://example.org/packaging", "body": "Bundled test"}
     with _launch(executable, link_path, data_root) as (process, origin, headers):
         assert b"<html" in _request(origin, "/")
-        assert _request(origin, "/panel.js")
+        for path in ("/panel.js", "/panel.css", "/panel-transport.js", "/labels.js"):
+            assert _request(origin, path)
         initial = _request(origin, "/api/drafts", headers)
         assert initial["can_exit"] is True and initial["drafts"] == []
         headers.update({

@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import parse_qs
 
 from . import delivery, intake, providers
-from .store import ReviewConflict, Store, review_revision
+from .store import ReviewConflict, Store, pristine_sample, review_revision
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_IMPORT_BYTES = 6 * 1_000_000 + 1024
@@ -26,7 +26,7 @@ STATIC_FILES = {
 }
 DRAFT_PATH = re.compile(r"/api/drafts/([1-9][0-9]{0,18})/(review|send|resolve)")
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 )
 
@@ -38,7 +38,7 @@ class RequestError(Exception):
 
 
 def _fields(data, required, optional=()):
-    if not set(required) <= data.keys() <= set(required).union(optional):
+    if required - data.keys() or data.keys() - required - set(optional):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_request")
 
 
@@ -56,7 +56,13 @@ class Settings:
             raise RequestError(HTTPStatus.CONFLICT, "settings_changed")
 
     def updated(self, data):
-        settings_fields = {"chat_id", "telegram_token", "provider", "model", "openai_key"}
+        settings_fields = {
+            "chat_id",
+            "telegram_token",
+            "provider",
+            "model",
+            "openai_key",
+        }
         _fields(data, {"revision"}, settings_fields)
         self.check_revision(_field(data, "revision"))
         updates = {k: _field(data, k).strip() for k in settings_fields & data.keys()}
@@ -98,9 +104,11 @@ class Workspace:
             if (path.parent / ".synthetic-demo").is_file():
                 store.mark_demo()
             self.demo_only = store.is_demo()
+            self.language = store.language()
         self.settings = Settings()
         self.lock = threading.Lock()
         self.sending = set()
+        self.demo_seeded = False
 
     @contextmanager
     def queue(self, query):
@@ -119,11 +127,12 @@ class Workspace:
         with Store(path) as store:
             if (path.parent / ".synthetic-demo").is_file():
                 store.mark_demo()
-            if seed:
+            if seed and not self.demo_seeded:
                 try:
                     store.seed_demo()
                 except ValueError as error:
                     raise RequestError(HTTPStatus.CONFLICT, "storage_error") from error
+                self.demo_seeded = True
             if store.is_demo() != demo or (self.demo_only and not demo):
                 raise RequestError(HTTPStatus.FORBIDDEN, "demo_only")
             yield store, demo
@@ -166,7 +175,10 @@ class Workspace:
             if _field(data, "chat_id") != settings.chat_id:
                 raise RequestError(HTTPStatus.CONFLICT, "settings_changed")
             draft = delivery.begin_delivery(
-                store, draft_id, settings.telegram_token, settings.chat_id,
+                store,
+                draft_id,
+                settings.telegram_token,
+                settings.chat_id,
                 revision=_field(data, "revision"),
             )
             self.sending.add(draft_id)
@@ -179,7 +191,9 @@ class Workspace:
     def resolve(self, store, draft_id, data):
         _fields(data, {"revision", "message_id", "confirmed"})
         message_id = _field(data, "message_id")
-        if data["confirmed"] is not True or not re.fullmatch(r"[1-9][0-9]{0,18}", message_id):
+        if data["confirmed"] is not True or not re.fullmatch(
+            r"[1-9][0-9]{0,18}", message_id
+        ):
             raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_request")
         with self.lock:
             if draft_id in self.sending:
@@ -189,8 +203,23 @@ class Workspace:
             )
 
     def mutate(self, path, query, data):
+        if path == "/api/language":
+            _fields(data, {"language"})
+            language = _field(data, "language")
+            with self.lock, Store(self.path) as primary:
+                try:
+                    primary.set_language(language)
+                except ValueError as error:
+                    raise RequestError(
+                        HTTPStatus.BAD_REQUEST, "invalid_request"
+                    ) from error
+                self.language = language
+            return HTTPStatus.OK, {"language": language}
         match = DRAFT_PATH.fullmatch(path)
-        if path not in {"/api/settings", "/api/generate", "/api/drafts", "/api/import"} and not match:
+        if (
+            path not in {"/api/settings", "/api/generate", "/api/drafts", "/api/import"}
+            and not match
+        ):
             raise RequestError(HTTPStatus.NOT_FOUND, "not_found")
         action = match[2] if match else None
         with self.queue(query) as (store, demo):
@@ -209,17 +238,24 @@ class Workspace:
                 try:
                     result = intake.import_snapshot(store, snapshot)
                 except (ValueError, RecursionError) as error:
-                    raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_snapshot") from error
+                    raise RequestError(
+                        HTTPStatus.BAD_REQUEST, "invalid_snapshot"
+                    ) from error
                 return HTTPStatus.OK, result
             if path == "/api/drafts":
                 _fields(data, {"title", "source_url", "body"})
                 draft, created = store.add_with_result(
-                    _field(data, "title"), _field(data, "source_url"), _field(data, "body")
+                    _field(data, "title"),
+                    _field(data, "source_url"),
+                    _field(data, "body"),
                 )
-                return HTTPStatus.CREATED, {"draft": _panel_draft(draft), "duplicate": not created}
+                return HTTPStatus.CREATED, {
+                    "draft": _panel_draft(draft, demo=demo),
+                    "duplicate": not created,
+                }
             draft_id = int(match[1])
             if action == "review":
-                _fields(data, {"action"}, {"body", "revision"})
+                _fields(data, {"action"}, {"body", "revision", "sample_title"})
                 request = _field(data, "action")
                 if request not in {"approve", "return", "save"}:
                     raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_request")
@@ -230,7 +266,10 @@ class Workspace:
             except ValueError as error:
                 raise RequestError(HTTPStatus.NOT_FOUND, "not_found") from error
             if action == "review":
-                draft = store.review(draft_id, request, body, revision=revision)
+                title = _field(data, "sample_title") if "sample_title" in data else None
+                draft = store.review(
+                    draft_id, request, body, revision=revision, sample_title=title
+                )
             elif action == "send":
                 draft = self.send(store, draft_id, data)
             else:
@@ -238,12 +277,15 @@ class Workspace:
             return HTTPStatus.OK, {"draft": _panel_draft(draft)}
 
 
-def _panel_draft(draft):
+def _panel_draft(draft, *, demo=False):
+    if demo and (sample := pristine_sample(draft)):
+        draft["sample"] = sample
     draft["revision"] = review_revision(draft)
-    for field in ("id", "message_id"):
-        value = draft[field]
+    del draft["version"]
+    for name in ("id", "message_id"):
+        value = draft[name]
         if value is not None and value >= 2**53:
-            draft[field] = str(value)
+            draft[name] = str(value)
     return draft
 
 
@@ -338,16 +380,20 @@ def make_server(database: Path, port: int = 0, *, allow_exit=False) -> PanelServ
                 elif path == "/api/drafts":
                     self._check_token("X-Panel-Token", self.server.access_token)
                     with workspace.queue(query) as (store, demo):
-                        drafts = [_panel_draft(d) for d in store.list_drafts()]
+                        drafts = [_panel_draft(d, demo=demo) for d in store.list_drafts()]
                     settings = Settings(revision="") if demo else workspace.settings
-                    self._json(HTTPStatus.OK, {
-                        "drafts": drafts,
-                        "token": csrf_token,
-                        "settings": settings.public(demo=demo),
-                        "queue": "demo" if demo else "work",
-                        "can_switch": not workspace.demo_only,
-                        "can_exit": allow_exit,
-                    })
+                    self._json(
+                        HTTPStatus.OK,
+                        {
+                            "drafts": drafts,
+                            "token": csrf_token,
+                            "settings": settings.public(demo=demo),
+                            "queue": "demo" if demo else "work",
+                            "can_switch": not workspace.demo_only,
+                            "can_exit": allow_exit,
+                            "language": workspace.language,
+                        },
+                    )
                 else:
                     raise RequestError(HTTPStatus.NOT_FOUND, "not_found")
             except RequestError as error:

@@ -23,7 +23,9 @@ def build(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     unexpected = {path.name for path in output.iterdir()} - PUBLISHED
     if unexpected:
-        raise ValueError(f"Use a fresh output directory. Unexpected files: {sorted(unexpected)}")
+        raise ValueError(
+            f"Use a fresh output directory. Unexpected files: {sorted(unexpected)}"
+        )
 
     html = (PANEL / "panel.html").read_text(encoding="utf-8")
     head = (
@@ -41,11 +43,15 @@ def build(output: Path) -> None:
         if replacements != 1:
             raise ValueError(f"The panel template must reference {asset} exactly once")
 
-    example_source = json.loads((ROOT / "examples" / "drafts.json").read_text(encoding="utf-8"))
+    example_source = json.loads(
+        (ROOT / "examples" / "drafts.json").read_text(encoding="utf-8")
+    )
     examples = []
     for label, entry in zip(("previewLibrary", "previewBus"), example_source, strict=True):
         example = {key: entry[key] for key in ("title", "source_url", "body")}
-        examples.append({**example, "titleKey": label + "Title", "bodyKey": label + "Body"})
+        examples.append(
+            {**example, "titleKey": label + "Title", "bodyKey": label + "Body"}
+        )
     adapter = (PREVIEW / DEMO).read_text(encoding="utf-8")
     if adapter.count("/* EXAMPLES */ []") != 1:
         raise ValueError("The demo adapter must have one example placeholder")

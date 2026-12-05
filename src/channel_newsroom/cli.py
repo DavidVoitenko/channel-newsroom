@@ -13,26 +13,9 @@ from pathlib import Path
 
 from . import __version__
 from .delivery import begin_delivery, complete_delivery, validate_message
+from .guides import LANGUAGES
 from .intake import read_drafts
 from .store import Store
-
-_LANGUAGES = (
-    "en",
-    "ru",
-    "uk",
-    "es",
-    "pt",
-    "de",
-    "fr",
-    "it",
-    "pl",
-    "nl",
-    "sv",
-    "tr",
-    "hi",
-    "fil",
-    "id",
-)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -65,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
     ingest.add_argument("file", type=Path)
     commands.add_parser("list", help="list the current drafts as JSON")
     guide = commands.add_parser("guide", help="read a localized quick start")
-    guide.add_argument("language", choices=_LANGUAGES)
+    guide.add_argument("language", choices=LANGUAGES)
     resolve = commands.add_parser(
         "resolve", help="record a message ID you have manually verified"
     )
@@ -84,6 +67,10 @@ def _parser() -> argparse.ArgumentParser:
                 "--chat-id", required=True, help="@channel or negative chat ID"
             )
     return parser
+
+
+def _public(draft: dict) -> dict:
+    return {k: v for k, v in draft.items() if k != "version"}
 
 
 def _json(value: object) -> None:
@@ -164,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
             if legacy_demo:
                 store.mark_demo()
             if args.command == "list":
-                _json(store.list_drafts())
+                _json([_public(draft) for draft in store.list_drafts()])
             elif args.command == "ingest":
                 accepted = []
                 errors = []
@@ -176,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
                 _json({"draft_ids": accepted, "errors": errors})
                 return 1 if errors else 0
             elif args.command in {"approve", "return"}:
-                _json(store.review(args.id, args.command))
+                _json(_public(store.review(args.id, args.command)))
             elif args.command == "preview":
                 draft = store.get(args.id)
                 if draft["status"] != "approved":
@@ -188,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "send":
                 return _send(store, args.id, args.chat_id)
             elif args.command == "resolve":
-                _json(store.resolve_delivery(args.id, args.message_id))
+                _json(_public(store.resolve_delivery(args.id, args.message_id)))
         return 0
     except (OSError, sqlite3.Error, ValueError, RecursionError) as exc:
         message = str(exc).encode("ascii", errors="backslashreplace").decode("ascii")

@@ -24,8 +24,9 @@ let canSwitch = false;
 let message = '';
 let busy = false;
 let confirmation;
+let lastImport;
 
-function chooseLanguage() {
+function chooseLanguage(appPreference) {
   const requested = new URLSearchParams(location.search).get('lang');
   let saved;
   try {
@@ -33,7 +34,7 @@ function chooseLanguage() {
   } catch {
     // Private browsing may disable storage.
   }
-  const preferences = [requested, saved, ...(navigator.languages || []), navigator.language];
+  const preferences = [requested, appPreference, saved, ...(navigator.languages || []), navigator.language];
   for (const value of preferences) {
     const code = value?.toLowerCase().split('-')[0];
     if (code === 'tl') return 'fil';
@@ -90,15 +91,18 @@ async function run(work, pending = 'submitting') {
   const previousFocus = document.activeElement;
   const regions = document.querySelectorAll('.toolbar, .workspace-header, #connections, .workspace');
   for (const region of regions) region.inert = true;
+  if (pending === 'generating') $('#generate').textContent = t(pending);
   notify(pending, 'pending');
   let focus;
   try {
     focus = await work();
   } catch (error) {
-    notify(Object.hasOwn(labels.en, error.message) ? error.message : 'error', 'error');
+    const code = error.message === 'invalid_snapshot' ? 'invalid_import' : error.message;
+    notify(Object.hasOwn(labels.en, code) ? code : 'error', 'error');
   } finally {
     busy = false;
     for (const region of regions) region.inert = false;
+    if (pending === 'generating') $('#generate').textContent = t('generate');
     if (focus) focus.focus();
     else previousFocus?.focus({preventScroll: true});
   }
@@ -132,6 +136,10 @@ function loadQueue(name, discardSettings = false) {
     csrfToken = result.token;
     canExit = result.can_exit;
     canSwitch = result.can_switch;
+    if (!current && result.language) {
+      language.value = chooseLanguage(result.language);
+      translate();
+    }
     const queue = queues.get(result.queue) || createQueue(result.queue);
     queue.drafts = new Map(result.drafts.map(draft => [draft.id, draft]));
     queue.blocked.clear();
@@ -196,8 +204,9 @@ function saveConnections(event) {
   if (current?.name !== 'work') return;
   const patch = {
     revision: settings.revision, provider: provider.value,
-    chat_id: $('#chat-id').value.trim(), model: $('#model').value.trim(),
+    chat_id: $('#chat-id').value.trim(),
   };
+  if (provider.value === 'openai') patch.model = $('#model').value.trim();
   for (const {name, input, clear} of secretFields) {
     if (clear.checked) patch[name] = '';
     else if (input.value.trim()) patch[name] = input.value.trim();
@@ -225,6 +234,7 @@ function generate() {
     });
     if (typeof result.body !== 'string' || !result.body.trim()) throw new Error('generation_invalid');
     fields.body.value = result.body;
+    current.generatedFrom = notes.value;
     notify('generated');
     return fields.body;
   }, 'generating');
@@ -233,7 +243,7 @@ function generate() {
 function createDraft(event) {
   event.preventDefault();
   if (!current) return;
-  const {title, source_url, body} = composerValues();
+  const {title, source_url, body, notes} = composerValues();
   run(async () => {
     const {draft, duplicate} = await request('drafts', {title, source_url, body});
     current.drafts.delete(draft.id);
@@ -244,8 +254,51 @@ function createDraft(event) {
       return;
     }
     composer.reset();
+    // New notes may already belong to the next story.
+    if (notes !== current.generatedFrom) fields.notes.value = notes;
+    current.generatedFrom = undefined;
     notify('saved');
     return cardHeading(draft.id);
+  });
+}
+
+async function readImportFile(file) {
+  if (!file || !file.size || file.size > 1_000_000) throw new Error('invalid_import');
+  try {
+    return new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+  } catch {
+    throw new Error('invalid_import');
+  }
+}
+
+function showImportResult() {
+  if (!lastImport) {
+    $('#import-result').textContent = '';
+    return;
+  }
+  const {added, duplicates, skipped} = lastImport;
+  $('#import-result').textContent = [
+    t('importAdded') + ' ' + added,
+    t('importDuplicates') + ' ' + duplicates,
+    t('importSkipped') + ' ' + skipped,
+  ].join(' · ');
+}
+
+function importFile(event) {
+  event.preventDefault();
+  if (current?.name !== 'work') return;
+  run(async () => {
+    lastImport = undefined;
+    showImportResult();
+    const text = await readImportFile($('#import-file').files[0]);
+    lastImport = await request('import', {text});
+    $('#import-form').reset();
+    showImportResult();
+    const result = await request('drafts');
+    current.drafts = new Map(result.drafts.map(draft => [draft.id, draft]));
+    current.blocked.clear();
+    renderDrafts();
+    notify('');
   });
 }
 
@@ -264,9 +317,9 @@ function review(draft, action) {
   const body = current.edits.get(draft.id)?.body ?? draft.body;
   if (!body.trim()) return notify('invalid_draft', 'error');
   run(async () => {
-    const result = await request('drafts/' + draft.id + '/review', {
-      revision: draft.revision, action, body,
-    });
+    const payload = {revision: draft.revision, action, body};
+    if (draft.sample) payload.sample_title = draft.title;
+    const result = await request('drafts/' + draft.id + '/review', payload);
     notify(action === 'save' ? 'saved' : result.draft.status);
     return updateDraft(result.draft);
   });
@@ -394,6 +447,12 @@ function deliveryActions(card, draft) {
   }
 }
 
+function displayDraft(draft, edit) {
+  if (current.name !== 'demo' || !draft.sample) return draft;
+  if (edit?.draft.revision === draft.revision) return edit.draft;
+  return {...draft, title: t(draft.sample + 'Title'), body: t(draft.sample + 'Body')};
+}
+
 function renderDrafts() {
   const fragment = document.createDocumentFragment();
   const ids = new Set([...current.drafts.keys(), ...current.edits.keys()]);
@@ -401,7 +460,7 @@ function renderDrafts() {
   for (const id of ids) {
     const edit = current.edits.get(id);
     const latest = current.drafts.get(id);
-    const draft = latest || edit.draft;
+    const draft = latest ? displayDraft(latest, edit) : edit.draft;
     const card = add(fragment, 'article', undefined, 'draft-card');
     card.dataset.status = draft.status;
     card.dataset.id = id;
@@ -433,6 +492,8 @@ function render() {
   $('.workspace').hidden = !current;
   $('.workspace-header').hidden = !current || Boolean(preview);
   $('#connections').hidden = !work;
+  $('#import').hidden = !work;
+  showImportResult();
   $('#exit').hidden = !current || !canExit;
   $('#refresh').hidden = Boolean(preview);
   $('.queue-switch').hidden = !canSwitch;
@@ -453,6 +514,8 @@ function quit() {
     await request('exit', {});
     composer.reset();
     connectionForm.reset();
+    $('#import-form').reset();
+    lastImport = undefined;
     draftList.replaceChildren();
     queues.clear();
     settingsDirty = false;
@@ -472,6 +535,11 @@ language.onchange = () => {
   url.searchParams.set('lang', language.value);
   history.replaceState(null, '', url);
   translate();
+  if (!preview && current) {
+    run(async () => {
+      await request('language', {language: language.value});
+    }, '');
+  }
 };
 for (const button of document.querySelectorAll('[data-queue]')) {
   button.onclick = () => {
@@ -491,6 +559,7 @@ connectionForm.onsubmit = saveConnections;
 $('#setup-assistant').onclick = () => openConnections(provider);
 $('#generate').onclick = generate;
 composer.onsubmit = createDraft;
+$('#import-form').onsubmit = importFile;
 $('#cancel').onclick = () => dialog.close();
 dialog.onclose = () => { if (!dialog.open) confirmation = undefined; };
 $('#confirm-form').onsubmit = confirmDelivery;
