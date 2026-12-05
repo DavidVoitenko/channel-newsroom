@@ -1,0 +1,11 @@
+Channel Newsroom
+
+Import a local JSON, RSS, or Atom file, or add a draft in the browser. Review the text and its source before approving it. The panel runs on your computer.
+
+Quick start after installation:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+The first command opens a synthetic queue that cannot publish. The second opens your own queue. To publish an approved plain-text draft, set TELEGRAM_BOT_TOKEN and use the explicit send command. Test with a channel you control. If a delivery is uncertain, check Telegram before attempting any manual recovery.
+
+See README.txt for installation, import examples, and the delivery commands.

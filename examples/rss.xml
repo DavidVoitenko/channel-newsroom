@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fictional town bulletin</title>
+    <link>https://example.org/</link>
+    <description>Sample feed for Channel Newsroom</description>
+    <item>
+      <title>Public meeting announced</title>
+      <link>https://example.org/meeting</link>
+      <description>The fictional council will meet on Thursday.</description>
+    </item>
+  </channel>
+</rss>

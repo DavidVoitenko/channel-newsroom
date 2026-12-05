@@ -1,0 +1,12 @@
+[
+  {
+    "title": "Library hours change",
+    "source_url": "https://example.org/library-hours",
+    "body": "This fictional library will open on Saturdays starting next month."
+  },
+  {
+    "title": "Bus trial begins",
+    "source_url": "https://example.org/bus-trial",
+    "body": "The fictional town will run an extra service for three weeks. Check the draft timetable before sharing it."
+  }
+]

@@ -1,0 +1,11 @@
+Silid-Balitaan ng Channel
+
+Mag-import ng lokal na JSON, RSS, o Atom file, o magdagdag ng draft sa browser. Suriin ang teksto at pinagmulan nito bago aprubahan. Tumatakbo ang panel sa computer mo.
+
+Mabilisang pagsisimula pagkatapos mag-install:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+Binubuksan ng unang command ang isang demo queue na hindi maaaring mag-publish. Binubuksan naman ng ikalawa ang sarili mong queue. Para mag-publish ng naaprubahang plain-text draft, itakda ang TELEGRAM_BOT_TOKEN at gamitin ang tahasang send command. Subukan ito sa channel na kontrolado mo. Kung hindi tiyak ang status ng paghahatid, tingnan muna ang Telegram bago subukang ayusin ito nang mano-mano.
+
+Tingnan ang README.txt para sa pag-install, mga halimbawa ng pag-import, at mga command sa paghahatid.

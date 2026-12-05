@@ -1,0 +1,11 @@
+Rédaction de la chaîne
+
+Importez un fichier JSON, RSS ou Atom local, ou ajoutez un brouillon dans le navigateur. Vérifiez le texte et sa source avant de l’approuver. Le panneau s’exécute sur votre ordinateur.
+
+Démarrage rapide après l’installation :
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+La première commande ouvre une file de démonstration qui ne peut pas publier. La seconde ouvre votre propre file. Pour publier un brouillon en texte brut approuvé, définissez TELEGRAM_BOT_TOKEN et utilisez la commande d’envoi explicite. Faites un essai avec une chaîne que vous contrôlez. En cas d’incertitude sur la livraison, vérifiez Telegram avant toute tentative de récupération manuelle.
+
+Consultez README.txt pour l’installation, des exemples d’importation et les commandes d’envoi.

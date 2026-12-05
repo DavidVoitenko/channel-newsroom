@@ -1,0 +1,11 @@
+Redactie van het kanaal
+
+Importeer een lokaal JSON-, RSS- of Atom-bestand, of voeg een concept toe in de browser. Controleer de tekst en de bron voordat je het goedkeurt. Het paneel wordt op je computer uitgevoerd.
+
+Snel aan de slag na installatie:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+De eerste opdracht opent een testwachtrij die niets kan publiceren. De tweede opent je eigen wachtrij. Stel TELEGRAM_BOT_TOKEN in en gebruik de expliciete verzendopdracht om een goedgekeurd concept in platte tekst te publiceren. Test dit met een kanaal dat je beheert. Controleer bij twijfel over de bezorging eerst Telegram voordat je handmatig herstel probeert.
+
+Zie README.txt voor installatie, importvoorbeelden en verzendopdrachten.

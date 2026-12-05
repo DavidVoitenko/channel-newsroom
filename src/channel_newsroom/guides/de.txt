@@ -1,0 +1,11 @@
+Kanalredaktion
+
+Importiere eine lokale JSON-, RSS- oder Atom-Datei oder füge im Browser einen Entwurf hinzu. Prüfe den Text und seine Quelle, bevor du ihn freigibst. Das Bedienfeld läuft auf deinem Computer.
+
+Schnellstart nach der Installation:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+Der erste Befehl öffnet eine Beispielsammlung, die nicht veröffentlichen kann. Der zweite öffnet deine eigene Sammlung. Um einen freigegebenen Klartextentwurf zu veröffentlichen, setze TELEGRAM_BOT_TOKEN und verwende den ausdrücklichen Sende-Befehl. Teste mit einem Kanal, den du kontrollierst. Wenn unklar ist, ob eine Nachricht zugestellt wurde, prüfe Telegram, bevor du eine manuelle Wiederherstellung versuchst.
+
+Installationsanleitung, Importbeispiele und Sende-Befehle findest du in README.txt.

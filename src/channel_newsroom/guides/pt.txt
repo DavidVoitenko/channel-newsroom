@@ -1,0 +1,11 @@
+Redação do canal
+
+Importe um arquivo JSON, RSS ou Atom local, ou adicione um rascunho no navegador. Revise o texto e a fonte antes de aprová-lo. O painel é executado no seu computador.
+
+Início rápido após a instalação:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+O primeiro comando abre uma fila de demonstração que não pode publicar. O segundo abre sua própria fila. Para publicar um rascunho aprovado em texto simples, defina TELEGRAM_BOT_TOKEN e use o comando explícito de envio. Faça um teste com um canal que você controla. Se houver dúvida sobre a entrega, confira o Telegram antes de tentar qualquer recuperação manual.
+
+Consulte README.txt para ver a instalação, exemplos de importação e os comandos de envio.

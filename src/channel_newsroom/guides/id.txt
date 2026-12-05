@@ -1,0 +1,11 @@
+Ruang Redaksi Kanal
+
+Impor file JSON, RSS, atau Atom lokal, atau tambahkan draf di browser. Tinjau teks dan sumbernya sebelum menyetujuinya. Panel berjalan di komputer Anda.
+
+Mulai cepat setelah instalasi:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+Perintah pertama membuka antrean contoh yang tidak dapat digunakan untuk menerbitkan. Perintah kedua membuka antrean Anda sendiri. Untuk menerbitkan draf teks biasa yang telah disetujui, tetapkan TELEGRAM_BOT_TOKEN dan gunakan perintah kirim yang eksplisit. Uji pada kanal yang Anda kelola. Jika status pengiriman tidak pasti, periksa Telegram sebelum mencoba pemulihan manual.
+
+Lihat README.txt untuk petunjuk instalasi, contoh impor, dan perintah pengiriman.

@@ -1,0 +1,11 @@
+Redakcja kanału
+
+Zaimportuj lokalny plik JSON, RSS lub Atom albo dodaj wersję roboczą w przeglądarce. Przed zatwierdzeniem sprawdź tekst i jego źródło. Panel działa na Twoim komputerze.
+
+Szybkie uruchomienie po instalacji:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+Pierwsze polecenie otwiera przykładową kolejkę, z której nie można publikować. Drugie otwiera Twoją kolejkę. Aby opublikować zatwierdzony tekst roboczy, ustaw TELEGRAM_BOT_TOKEN i użyj jawnego polecenia wysyłania. Przetestuj działanie na kanale, którym zarządzasz. Jeśli status dostarczenia jest niepewny, sprawdź Telegram przed próbą ręcznego odzyskiwania.
+
+Instrukcje instalacji, przykłady importu i polecenia dostarczania znajdziesz w README.txt.

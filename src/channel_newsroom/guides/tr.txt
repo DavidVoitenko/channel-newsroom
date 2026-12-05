@@ -1,0 +1,11 @@
+Kanal Haber Odası
+
+Yerel bir JSON, RSS veya Atom dosyasını içe aktarın ya da tarayıcıda bir taslak ekleyin. Onaylamadan önce metni ve kaynağını inceleyin. Panel bilgisayarınızda çalışır.
+
+Kurulumdan sonra hızlı başlangıç:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+İlk komut, yayın yapılamayan örnek bir kuyruğu açar. İkinci komut kendi kuyruğunuzu açar. Onaylanmış düz metin taslağını yayımlamak için TELEGRAM_BOT_TOKEN değerini ayarlayın ve açık gönderme komutunu kullanın. Denemeyi kontrol ettiğiniz bir kanalda yapın. Teslimat durumu belirsizse elle kurtarma girişiminde bulunmadan önce Telegram'ı kontrol edin.
+
+Kurulum, içe aktarma örnekleri ve teslimat komutları için README.txt dosyasına bakın.

@@ -1,0 +1,11 @@
+Redacción del canal
+
+Importa un archivo JSON, RSS o Atom local, o añade un borrador en el navegador. Revisa el texto y su fuente antes de aprobarlo. El panel se ejecuta en tu ordenador.
+
+Inicio rápido después de la instalación:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+El primer comando abre una cola de prueba que no puede publicar. El segundo abre tu propia cola. Para publicar un borrador de texto sin formato aprobado, define TELEGRAM_BOT_TOKEN y usa el comando de envío explícito. Haz una prueba con un canal que controles. Si no sabes con certeza si se entregó, comprueba Telegram antes de intentar cualquier recuperación manual.
+
+Consulta README.txt para ver la instalación, ejemplos de importación y los comandos de envío.

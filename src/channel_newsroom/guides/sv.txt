@@ -1,0 +1,11 @@
+Kanalredaktion
+
+Importera en lokal JSON-, RSS- eller Atom-fil, eller lägg till ett utkast i webbläsaren. Granska texten och dess källa innan du godkänner den. Panelen körs på din dator.
+
+Snabbstart efter installationen:
+  channel-newsroom demo --open
+  channel-newsroom --data-dir news serve --open
+
+Det första kommandot öppnar en testkö som inte kan publicera. Det andra öppnar din egen kö. Om du vill publicera ett godkänt utkast i ren text anger du TELEGRAM_BOT_TOKEN och använder det uttryckliga sändningskommandot. Testa med en kanal som du kontrollerar. Om det är oklart om meddelandet levererades ska du kontrollera Telegram innan du försöker återställa det manuellt.
+
+Se README.txt för installation, importexempel och sändningskommandon.

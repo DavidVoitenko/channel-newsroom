@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Editorial review</title>
+  <script src="/panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1 data-label="title">Editorial review</h1>
+    <label>
+      <span data-label="language">Language</span>
+      <select id="language">
+        <option value="en" lang="en">English</option>
+        <option value="ru" lang="ru">Русский</option>
+        <option value="uk" lang="uk">Українська</option>
+        <option value="es" lang="es">Español</option>
+        <option value="pt" lang="pt">Português</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="fr" lang="fr">Français</option>
+        <option value="it" lang="it">Italiano</option>
+        <option value="pl" lang="pl">Polski</option>
+        <option value="nl" lang="nl">Nederlands</option>
+        <option value="sv" lang="sv">Svenska</option>
+        <option value="tr" lang="tr">Türkçe</option>
+        <option value="hi" lang="hi">हिन्दी</option>
+        <option value="fil" lang="fil">Filipino</option>
+        <option value="id" lang="id">Bahasa Indonesia</option>
+      </select>
+    </label>
+    <h2 data-label="addTitle">New draft</h2>
+    <form id="new-draft">
+      <p><label><span data-label="draftTitle">Title</span><br><input name="title" required></label></p>
+      <p><label><span data-label="source">Source URL</span><br><input type="url" name="source_url"></label></p>
+      <p><label><span data-label="body">Draft text</span><br><textarea name="body" rows="8" cols="44" required></textarea></label></p>
+      <button data-label="add" type="submit" disabled>Add draft</button>
+    </form>
+    <p id="status" role="status"></p>
+    <h2 data-label="draftsTitle">Drafts</h2>
+    <div id="drafts"></div>
+  </main>
+  <noscript>Enable JavaScript · Включите JavaScript · Увімкніть JavaScript</noscript>
+</body>
+</html>
